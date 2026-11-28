@@ -34,7 +34,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -106,12 +105,15 @@ public class PlanService {
         return switch (user.getRole().getCode()) {
             case SALES_HEAD -> attention ? plans.findByStatusOrderByPeriodStartDescIdDesc(PlanStatus.IN_REVIEW)
                     : plans.findAllByOrderByPeriodStartDescIdDesc();
-            case ANALYST -> plans.findByStatusOrderByPeriodStartDescIdDesc(PlanStatus.AWAITING_ANALYSIS);
+            case ANALYST -> attention ? plans.findByStatusOrderByPeriodStartDescIdDesc(PlanStatus.AWAITING_ANALYSIS)
+                    : plans.findAllByOrderByPeriodStartDescIdDesc().stream()
+                    .filter(plan -> plan.getStatus() != PlanStatus.DRAFT).toList();
             case MANAGER -> {
                 var regionIds = regionScope.accessibleRegions(user).stream().map(Region::getId).toList();
                 if (regionIds.isEmpty()) yield List.of();
                 var visible = plans.findByAssignedManagerIdAndRegionIdInAndSentToManagerAtIsNotNullOrderByPeriodStartDescIdDesc(
-                        user.getId(), regionIds);
+                        user.getId(), regionIds).stream()
+                        .filter(plan -> plan.getAnalyticalRecommendation() != null).toList();
                 yield attention ? visible.stream()
                         .filter(plan -> awaitingSales(plan) || editable(plan) || plan.getStatus() == PlanStatus.APPROVED)
                         .sorted(Comparator.comparing(plan -> plan.getStatus() == PlanStatus.APPROVED))
@@ -153,14 +155,13 @@ public class PlanService {
         return new Detail(Summary.from(plan, revenue), plan.getBudgetLimit(), plan.getMaxDiscountPercent(),
                 plan.getPlanningComment(), plan.getReviewComment(),
                 plan.getApprovedByUser() == null ? null : plan.getApprovedByUser().getFullName(), plan.getApprovedAt(),
-                head && canEditParameters(plan), canEditItems, head && onReview, canAnalyze, manager && onReview, manager && awaitingSales(plan),
+                head && canEditParameters(plan), canEditItems, head && onReview, canAnalyze, manager && onReview, false,
                 recommendation, lines, canEditItems ? offers(plan, recommendation) : List.of(),
                 previous.period(), actual == null ? null : actual.period(), salesSubmission(plan, previous), plan.getPlanningCheck());
     }
 
     @Transactional
     public Summary create(Input input, AppPrincipal actor) {
-        if (input.requestAnalysis()) lockSalesWrites();
         var head = requireRole(actor, RoleCode.SALES_HEAD);
         var plan = new RegionalPlan();
         plan.setCreatedByUser(head);
@@ -170,7 +171,6 @@ public class PlanService {
 
     @Transactional
     public Summary update(Long id, Input input, AppPrincipal actor) {
-        if (input.requestAnalysis()) lockSalesWrites();
         var plan = headPlanForUpdate(id, input.version(), actor);
         if (!canEditParameters(plan)) throw invalidStage("Параметры плана недоступны для редактирования");
         applyParameters(plan, input);
@@ -198,53 +198,17 @@ public class PlanService {
         plans.delete(plan);
     }
 
-    @Transactional
-    public Summary submitSales(Long id, Long version, AppPrincipal actor) {
-        lockSalesWrites();
-        var plan = managerPlanForUpdate(id, version, actor);
-        if (!awaitingSales(plan)) throw invalidStage("План должен ожидать сведения о продажах");
-
-        checkSalesForAnalysis(plan, Instant.now());
-        plans.saveAndFlush(plan);
-        return summary(plan);
-    }
-
+    // Convert plans created by the former sales-check workflow to analyst tasks.
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void resumeWaitingPlansOnStartup() {
         if (roles.lockByCode(RoleCode.MANAGER).isEmpty()) return;
-        resumeWaitingPlans(regions.findAll().stream().map(Region::getId).toList());
-    }
-
-    // ShipmentService holds the same manager-role lock as the initial sales check.
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void resumeWaitingPlans(Collection<Long> regionIds) {
-        if (regionIds.isEmpty()) return;
         var now = Instant.now();
-        for (var plan : plans.findWaitingSalesForUpdate(SALES_WAITING_STATUSES, regionIds)) {
-            var reported = previousFacts(plan);
-            if (reported.shipmentCount() > 0) sendToAnalysis(plan, reported, now);
+        for (var plan : plans.findWaitingSalesForUpdate(SALES_WAITING_STATUSES,
+                regions.findAll().stream().map(Region::getId).toList())) {
+            sendToAnalysis(plan, previousFacts(plan), now);
+            if (plan.getAnalyticalRecommendation() == null) plan.setSentToManagerAt(null);
         }
-    }
-
-    private void lockSalesWrites() {
-        // Serialize dispatch and rechecks with shipment inserts, including a plan created during an import.
-        roles.lockByCode(RoleCode.MANAGER).orElseThrow();
-    }
-
-    private void checkSalesForAnalysis(RegionalPlan plan, Instant now) {
-        var reported = previousFacts(plan);
-        if (reported.shipmentCount() > 0) {
-            sendToAnalysis(plan, reported, now);
-            return;
-        }
-        plan.setStatus(PlanStatus.SALES_REVISION);
-        plan.setValidationNote("За отчётный период по этому региону отгрузок нет. Зарегистрируйте отгрузки или импортируйте их из Excel.");
-        plan.setSalesSubmittedAt(null);
-        plan.setSalesShipmentCount(null);
-        plan.setSalesRevenue(null);
-        plan.setPlanningCheck(null);
-        plan.setUpdatedAt(now);
     }
 
     private static void sendToAnalysis(RegionalPlan plan, Facts reported, Instant now) {
@@ -278,6 +242,11 @@ public class PlanService {
         plan.setPurchasingPowerCalculation(recommendation.getPurchasingPowerCalculation());
         var now = Instant.now();
         plan.setStatus(PlanStatus.IN_PROGRESS);
+        if (plan.getSentToManagerAt() == null) plan.setSentToManagerAt(now);
+        var reported = previousFacts(plan);
+        plan.setSalesSubmittedAt(now);
+        plan.setSalesShipmentCount(reported.shipmentCount());
+        plan.setSalesRevenue(reported.period().revenue());
         plan.setUpdatedAt(now);
         plans.saveAndFlush(plan);
         return summary(plan);
@@ -294,6 +263,7 @@ public class PlanService {
         var catalog = products.findAllById(productIds).stream().collect(Collectors.toMap(Product::getId, Function.identity()));
         var errors = itemErrors(input.items(), stored, catalog);
         if (input.submit() && input.items().isEmpty()) errors.put("items", "Добавьте хотя бы одну товарную позицию");
+        if (input.submit() && errors.isEmpty()) errors.putAll(discountErrors(plan, input.items(), catalog));
         if (!errors.isEmpty()) {
             if (!input.submit()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Проверьте позиции плана", errors);
             plan.setStatus(PlanStatus.NEEDS_CORRECTION);
@@ -318,7 +288,7 @@ public class PlanService {
         items.deleteAll(stored.values());
         plan.setStatus(input.submit() ? PlanStatus.IN_REVIEW : PlanStatus.IN_PROGRESS);
         plan.setValidationNote(null);
-        plan.setPlanningCheck(input.submit() ? checkPlanningParameters(plan, input.items(), catalog) : null);
+        plan.setPlanningCheck(input.submit() ? checkPlanningParameters(plan, input.items()) : null);
         plan.setUpdatedAt(Instant.now());
         items.saveAllAndFlush(changes);
         return summary(plan);
@@ -344,7 +314,18 @@ public class PlanService {
         requireAnalysis(plan);
         var now = Instant.now();
         if (input.decision() == Decision.APPROVE) {
-            if (!items.existsByRegionalPlanId(id)) throw fieldError("items", "Для утверждения нужны товарные позиции");
+            var saved = items.findByRegionalPlanIdOrderByProductNameAscIdAsc(id);
+            if (saved.isEmpty()) throw fieldError("items", "Для утверждения нужны товарные позиции");
+            var lines = saved.stream().map(item -> new LineInput(item.getProduct().getId(),
+                    item.getPlannedQuantity(), item.getPlannedUnitPrice())).toList();
+            var catalog = saved.stream().map(PlanItem::getProduct).collect(Collectors.toMap(Product::getId, Function.identity()));
+            var errors = discountErrors(plan, lines, catalog);
+            if (!errors.isEmpty()) throw new ApiException(HttpStatus.CONFLICT, "DISCOUNT_LIMIT",
+                    "Верните проект менеджеру. " + String.join(" ", errors.values()), errors);
+            if (plan.getTargetRevenue() != null && plannedRevenue(lines).compareTo(plan.getTargetRevenue()) < 0
+                    && input.reviewComment() == null) {
+                throw fieldError("reviewComment", "Обоснуйте утверждение плана с выручкой ниже цели");
+            }
             plan.setApprovedAt(now);
             plan.setApprovedByUser(head);
             plan.setStatus(PlanStatus.APPROVED);
@@ -365,7 +346,7 @@ public class PlanService {
     }
 
     private void applyParameters(RegionalPlan plan, Input input) {
-        var assigned = plan.getSentToManagerAt() != null;
+        var assigned = plan.getStatus() != PlanStatus.DRAFT;
         boolean identityChanged = plan.getRegion() == null || !plan.getRegion().getId().equals(input.regionId())
                 || !Objects.equals(plan.getPeriodStart(), input.periodStart()) || !Objects.equals(plan.getPeriodEnd(), input.periodEnd());
         if (identityChanged) {
@@ -395,8 +376,7 @@ public class PlanService {
         plan.setPlanningComment(input.planningComment());
         plan.setUpdatedAt(now);
         if (input.requestAnalysis() && (!assigned || awaitingSales(plan))) {
-            if (!assigned) plan.setSentToManagerAt(now);
-            checkSalesForAnalysis(plan, now);
+            sendToAnalysis(plan, previousFacts(plan), now);
         }
     }
 
@@ -449,25 +429,38 @@ public class PlanService {
                         (left, right) -> left.getValidFrom().isAfter(right.getValidFrom()) ? left : right));
     }
 
-    private String checkPlanningParameters(RegionalPlan plan, List<LineInput> lines, Map<Long, Product> catalog) {
-        var notes = new ArrayList<String>();
-        var revenue = lines.stream().map(line -> line.plannedQuantity().multiply(line.plannedUnitPrice()).setScale(2, RoundingMode.HALF_UP))
+    private Map<String, String> discountErrors(RegionalPlan plan, List<LineInput> lines, Map<Long, Product> catalog) {
+        if (plan.getMaxDiscountPercent() == null) return Map.of();
+        var prices = applicablePrices(catalog.keySet(), plan.getPeriodStart());
+        var multiplier = BigDecimal.ONE.subtract(plan.getMaxDiscountPercent().movePointLeft(2));
+        var errors = new LinkedHashMap<String, String>();
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            var product = catalog.get(line.productId());
+            var price = prices.get(line.productId());
+            var base = price == null ? product.getCurrentPrice() : price.getUnitPrice();
+            var minimum = base.multiply(multiplier).setScale(2, RoundingMode.CEILING);
+            if (line.plannedUnitPrice().compareTo(minimum) < 0) {
+                errors.put("items[" + i + "].plannedUnitPrice", product.getSku() + " — превышена максимальная скидка. Минимальная цена "
+                        + minimum.toPlainString() + " BYN.");
+            }
+        }
+        return errors;
+    }
+
+    private static BigDecimal plannedRevenue(List<LineInput> lines) {
+        return lines.stream().map(line -> line.plannedQuantity().multiply(line.plannedUnitPrice()).setScale(2, RoundingMode.HALF_UP))
                 .reduce(ZERO_REVENUE, BigDecimal::add);
+    }
+
+    private String checkPlanningParameters(RegionalPlan plan, List<LineInput> lines) {
+        var notes = new ArrayList<String>();
+        var revenue = plannedRevenue(lines);
         if (plan.getTargetRevenue() != null) {
             var gap = plan.getTargetRevenue().subtract(revenue);
             notes.add(gap.signum() > 0 ? "Выручка ниже цели на " + gap.toPlainString() + " BYN." : "Цель по выручке достигнута.");
         }
-        if (plan.getMaxDiscountPercent() != null) {
-            var prices = applicablePrices(catalog.keySet(), plan.getPeriodStart());
-            var minimumMultiplier = BigDecimal.ONE.subtract(plan.getMaxDiscountPercent().movePointLeft(2));
-            long beyondLimit = lines.stream().filter(line -> {
-                var price = prices.get(line.productId());
-                var base = price == null ? catalog.get(line.productId()).getCurrentPrice() : price.getUnitPrice();
-                return line.plannedUnitPrice().compareTo(base.multiply(minimumMultiplier)) < 0;
-            }).count();
-            notes.add(beyondLimit == 0 ? "Предельная скидка соблюдена."
-                    : "Число позиций с превышением предельной скидки — " + beyondLimit + ".");
-        }
+        if (plan.getMaxDiscountPercent() != null) notes.add("Предельная скидка соблюдена.");
         if (plan.getBudgetLimit() != null) notes.add("Проверка лимита затрат требует данных о себестоимости.");
         notes.add("Проверка ресурсов требует данных об остатках.");
         return String.join("\n", notes);
@@ -478,8 +471,8 @@ public class PlanService {
     }
 
     private static SalesSubmission salesSubmission(RegionalPlan plan, Facts previous) {
-        if (plan.getSentToManagerAt() == null) return null;
-        if (plan.getSalesSubmittedAt() == null || awaitingSales(plan)) {
+        if (plan.getStatus() == PlanStatus.DRAFT) return null;
+        if (plan.getAnalyticalRecommendation() == null || plan.getSalesSubmittedAt() == null) {
             return new SalesSubmission(previous.period(), previous.shipmentCount(), null);
         }
         var period = new SalesPeriod(previous.period().from(), previous.period().to(), plan.getSalesRevenue());
@@ -520,11 +513,10 @@ public class PlanService {
     private void requireAccess(RegionalPlan plan, AppUser user) {
         if (user.getRole().getCode() == RoleCode.SALES_HEAD) return;
         if (user.getRole().getCode() == RoleCode.ANALYST) {
-            if (plan.getStatus() == PlanStatus.AWAITING_ANALYSIS || plan.getStatus() == PlanStatus.APPROVED
-                    || plan.getAnalyticalRecommendation() != null) return;
+            if (plan.getStatus() != PlanStatus.DRAFT) return;
             throw notFound();
         }
-        if (plan.getSentToManagerAt() == null || plan.getAssignedManager() == null
+        if (plan.getAnalyticalRecommendation() == null || plan.getSentToManagerAt() == null || plan.getAssignedManager() == null
                 || !plan.getAssignedManager().getId().equals(user.getId())) throw notFound();
         regionScope.requireRegionAccess(user, plan.getRegion().getId());
     }
@@ -566,8 +558,8 @@ public class PlanService {
     private void requirePendingAnalysis(RegionalPlan plan, AppUser analyst, Long version) {
         requireAccess(plan, analyst);
         checkVersion(plan, version);
-        if (plan.getStatus() != PlanStatus.AWAITING_ANALYSIS || plan.getSalesSubmittedAt() == null) {
-            throw invalidStage("Анализ доступен после проверки сведений о продажах");
+        if (plan.getStatus() != PlanStatus.AWAITING_ANALYSIS) {
+            throw invalidStage("Анализ доступен после передачи задания руководителем");
         }
     }
 
@@ -577,8 +569,8 @@ public class PlanService {
     }
 
     private static void requireAnalysis(RegionalPlan plan) {
-        if (plan.getSalesSubmittedAt() == null || plan.getAnalyticalRecommendation() == null) {
-            throw invalidStage("Для работы с проектом нужны проверенные сведения о продажах и рекомендация аналитика");
+        if (plan.getAnalyticalRecommendation() == null) {
+            throw invalidStage("Для работы с проектом нужна рекомендация аналитика");
         }
     }
 

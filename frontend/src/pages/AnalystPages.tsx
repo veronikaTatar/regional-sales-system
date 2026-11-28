@@ -1,4 +1,4 @@
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { WorkspaceTabs } from '../components/WorkspaceTabs'
 import { ShipmentAnalysis } from '../features/analytics/ShipmentAnalysis'
 import { AnalyticsPage } from './AnalyticsPage'
@@ -10,14 +10,18 @@ import { PageHeading } from './WorkspacePages'
 
 export function AnalystTasksPage() {
   const [params] = useSearchParams()
-  const history = params.get('tab') === 'recommendations'
+  const requested = params.get('tab')
+  const tab = requested === 'recommendations' || requested === 'plan-fact' ? requested : 'pending'
   return <>
-    <PageHeading title="Задания на анализ" subtitle="Региональные планы и выводы, переданные менеджерам."/>
-    <WorkspaceTabs label="Задания на анализ" active={history ? 'recommendations' : 'pending'} items={[
+    <PageHeading title="Задания на анализ" subtitle="Региональные планы, переданные рекомендации и выполнение планов."/>
+    <WorkspaceTabs label="Задания на анализ" active={tab} items={[
       { id: 'pending', title: 'К анализу', to: '/purchasing-power' },
       { id: 'recommendations', title: 'Переданные рекомендации', to: '/purchasing-power?tab=recommendations' },
+      { id: 'plan-fact', title: 'План и факт', to: '/purchasing-power?tab=plan-fact' },
     ]}/>
-    {history ? <AnalyticsPage history embedded/> : <PlansPage mode="analysis" embedded/>}
+    {tab === 'pending' && <PlansPage mode="analysis" embedded/>}
+    {tab === 'recommendations' && <AnalyticsPage history embedded/>}
+    {tab === 'plan-fact' && <ReportsPage embedded/>}
   </>
 }
 
@@ -25,16 +29,10 @@ export function SalesAnalysisPage() {
   const [params] = useSearchParams()
   const legacyPlan = params.get('plan')
   if (legacyPlan && /^\d+$/.test(legacyPlan)) return <Navigate to={'/plans/' + legacyPlan + '?tab=analysis'} replace/>
-  const report = params.get('tab') === 'plan-fact'
+  if (params.get('tab') === 'plan-fact') return <Navigate to="/purchasing-power?tab=plan-fact" replace/>
   return <>
-    <PageHeading title="Аналитика сбыта" subtitle="Динамика отгрузок предприятия и выполнение утверждённых планов.">
-      <Link to="/purchasing-power" className="button button-secondary">Задания на анализ</Link>
-    </PageHeading>
-    <WorkspaceTabs label="Аналитика сбыта" active={report ? 'plan-fact' : 'shipments'} items={[
-      { id: 'shipments', title: 'Анализ отгрузок', to: '/analytics' },
-      { id: 'plan-fact', title: 'План и факт', to: '/analytics?tab=plan-fact' },
-    ]}/>
-    {report ? <ReportsPage embedded/> : <ShipmentAnalysis/>}
+    <PageHeading title="Аналитика сбыта" subtitle="Динамика отгрузок предприятия по регионам и товарам."/>
+    <ShipmentAnalysis/>
   </>
 }
 

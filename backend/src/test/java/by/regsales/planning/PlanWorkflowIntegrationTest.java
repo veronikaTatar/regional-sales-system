@@ -80,6 +80,7 @@ class PlanWorkflowIntegrationTest {
     @Autowired RegionalStatisticRepository regionalStatistics;
     @Autowired StatisticsImportRepository statisticsImports;
     @Autowired StatisticalIndicatorRepository indicators;
+    @Autowired PlanService workflow;
 
     @AfterEach void cleanPlanData() {
         planItems.deleteAllInBatch();
@@ -92,7 +93,65 @@ class PlanWorkflowIntegrationTest {
         statisticsImports.deleteAllInBatch();
     }
 
-    @Test void managerCompletesMissingSalesAndBuildsTheProjectAfterAnalysis() throws Exception {
+    @Test void analysisWithoutShipmentsStillReachesManagerAndPlanItemsDoNotCreateShipments() throws Exception {
+        var head = as(account(RoleCode.SALES_HEAD));
+        var analyst = as(account(RoleCode.ANALYST));
+        var region = region("BY-HM");
+        var responsible = account(RoleCode.MANAGER);
+        assign(responsible, region);
+        var manager = as(responsible);
+        var parameters = parameters(region);
+        parameters.put("managerId", responsible.getId());
+        parameters.put("requestAnalysis", true);
+        var created = read(write(post(PATH), head, parameters).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AWAITING_ANALYSIS"))
+                .andExpect(jsonPath("$.sentToManagerAt").doesNotExist()));
+        var path = PATH + "/" + created.get("id").asLong();
+        var weights = Map.of("salary", 40, "retail", 40, "population", 20);
+        write(post(path + "/analysis/preview"), analyst, Map.of("version", version(created), "weights", weights))
+                .andExpect(status().isOk());
+        mvc.perform(get(path).with(manager)).andExpect(status().isNotFound());
+        var recommended = read(write(put(path + "/analysis"), analyst, Map.of("version", version(created),
+                "weights", weights, "recommendationText", "Истории отгрузок нет. Объём уточнить по заявкам покупателей."))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS")));
+        mvc.perform(get(path).with(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEditItems").value(true))
+                .andExpect(jsonPath("$.salesSubmission.shipmentCount").value(0));
+        var before = shipments.count();
+        var line = Map.of("productId", product().getId(), "plannedQuantity", "10", "plannedUnitPrice", "60.00");
+        write(put(path + "/items"), manager, Map.of("version", version(recommended), "items", List.of(line), "submit", true))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_REVIEW"));
+        var submitted = read(mvc.perform(get(path).with(head)).andExpect(status().isOk())).get("plan");
+        write(post(path + "/review"), head, Map.of("version", version(submitted), "decision", "APPROVE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        assertThat(shipments.count()).isEqualTo(before);
+    }
+
+    @Test void oldSalesWaitingPlansMoveToAnalystWithoutSalesOrManagerAccess() throws Exception {
+        var head = as(account(RoleCode.SALES_HEAD));
+        var analyst = as(account(RoleCode.ANALYST));
+        var region = region("BY-HM");
+        var responsible = account(RoleCode.MANAGER);
+        assign(responsible, region);
+        var parameters = parameters(region);
+        parameters.put("managerId", responsible.getId());
+        var created = read(write(post(PATH), head, parameters).andExpect(status().isCreated()));
+        var plan = plans.findById(created.get("id").asLong()).orElseThrow();
+        plan.setStatus(by.regsales.domain.PlanStatus.SALES_REVISION);
+        plan.setSentToManagerAt(java.time.Instant.now());
+        plan.setValidationNote("Отгрузок нет");
+        plans.saveAndFlush(plan);
+        mvc.perform(get(PATH).with(as(responsible))).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        workflow.resumeWaitingPlansOnStartup();
+        var path = PATH + "/" + plan.getId();
+        mvc.perform(get(path).with(analyst)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan.status").value("AWAITING_ANALYSIS"))
+                .andExpect(jsonPath("$.plan.validationNote").doesNotExist())
+                .andExpect(jsonPath("$.canAnalyze").value(true));
+        mvc.perform(get(path).with(as(responsible))).andExpect(status().isNotFound());
+    }
+
+    @Test void headSendsOnlyToAnalystThenAnalystPassesProjectToManager() throws Exception {
         var head = as(account(RoleCode.SALES_HEAD));
         var analyst = as(account(RoleCode.ANALYST));
         var region = region("BY-HM");
@@ -128,39 +187,29 @@ class PlanWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.fieldErrors.managerId").exists());
         parameters.put("managerId", responsible.getId());
         var assigned = read(write(put(path), head, parameters).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("SALES_REVISION")));
-        mvc.perform(get(path).with(manager)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.canSubmitSales").value(true)).andExpect(jsonPath("$.canEditItems").value(false));
-        mvc.perform(get(path).with(analyst)).andExpect(status().isNotFound());
-        submitSales(path, assigned, otherManager).andExpect(status().isNotFound());
+                .andExpect(jsonPath("$.status").value("AWAITING_ANALYSIS"))
+                .andExpect(jsonPath("$.sentToManagerAt").doesNotExist()));
+        mvc.perform(get(path).with(manager)).andExpect(status().isNotFound());
+        mvc.perform(get(path).with(otherManager)).andExpect(status().isNotFound());
+        mvc.perform(get(PATH).with(manager)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get(PATH).param("attention", "true").with(manager)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get(path).with(analyst)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canAnalyze").value(true))
+                .andExpect(jsonPath("$.salesSubmission.shipmentCount").value(0));
+        mvc.perform(get(PATH).param("attention", "true").with(analyst)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(draft.get("id").asLong()));
         write(put(path + "/items"), manager, Map.of("version", version(assigned), "items", List.of()))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PLAN_STAGE"));
+                .andExpect(status().isNotFound());
         write(post(path + "/review"), head, Map.of("version", version(assigned), "decision", "APPROVE"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PLAN_STAGE"));
-        submitSales(path, assigned, manager).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("SALES_REVISION"))
-                .andExpect(jsonPath("$.validationNote", containsString("отгрузок нет")));
-        write(post("/api/shipments"), manager, Map.of("regionId", region.getId(), "productId", product.getId(),
-                "shipmentDate", "2026-04-01", "quantity", 10, "unitPrice", "4.10", "referenceNumber", "PLAN-OTHER-PERIOD"))
-                .andExpect(status().isCreated());
-        mvc.perform(get(path).with(manager)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.plan.status").value("SALES_REVISION"));
-        mvc.perform(get(PATH).param("attention", "true").with(analyst)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         write(post("/api/shipments"), manager, Map.of("regionId", region.getId(), "productId", product.getId(),
                 "shipmentDate", "2025-12-31", "quantity", 3, "unitPrice", "4.10"))
                 .andExpect(status().isCreated());
-        var recorded = read(mvc.perform(get(path).with(manager)).andExpect(status().isOk())
+        var recorded = read(mvc.perform(get(path).with(analyst)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.plan.status").value("AWAITING_ANALYSIS"))
-                .andExpect(jsonPath("$.plan.validationNote").doesNotExist())
-                .andExpect(jsonPath("$.canSubmitSales").value(false))).get("plan");
-        write(put(path + "/items"), manager, Map.of("version", version(recorded), "items", List.of()))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PLAN_STAGE"));
-        mvc.perform(get(path).with(analyst)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.canAnalyze").value(true)).andExpect(jsonPath("$.canEditItems").value(false))
+                .andExpect(jsonPath("$.canAnalyze").value(true))
                 .andExpect(jsonPath("$.salesSubmission.shipmentCount").value(1))
-                .andExpect(jsonPath("$.salesSubmission.period.revenue").value("12.30"));
-        mvc.perform(get(PATH).param("attention", "true").with(analyst)).andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(draft.get("id").asLong()));
+                .andExpect(jsonPath("$.salesSubmission.period.revenue").value("12.30"))).get("plan");
 
         var statistics = get("/api/analytics/statistics").param("periodStart", "2026-01-01").param("periodEnd", "2026-03-31");
         mvc.perform(statistics.with(analyst)).andExpect(status().isOk())
@@ -283,11 +332,19 @@ class PlanWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.plannedRevenue").value("12.63")));
         var ready = read(write(put(path + "/items"), manager,
                 Map.of("version", version(freshRecommendation), "items", List.of(revisedLine), "submit", true)).andExpect(status().isOk()));
-        var approved = read(write(post(path + "/review"), head, Map.of("version", version(ready), "decision", "APPROVE"))
+        for (var approval : List.of(Map.of("version", version(ready), "decision", "APPROVE"),
+                Map.of("version", version(ready), "decision", "APPROVE", "reviewComment", "   "))) {
+            write(post(path + "/review"), head, approval).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.reviewComment").exists());
+        }
+        var reason = "Объём ограничен подтверждённым спросом";
+        var approved = read(write(post(path + "/review"), head, Map.of("version", version(ready),
+                "decision", "APPROVE", "reviewComment", reason))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED")));
         mvc.perform(get(path).with(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.canEditItems").value(false)).andExpect(jsonPath("$.approvedAt").isNotEmpty())
                 .andExpect(jsonPath("$.actual.revenue").value("10.25"))
+                .andExpect(jsonPath("$.reviewComment").value(reason))
                 .andExpect(jsonPath("$.items[0].plannedAmount").value("12.63"));
         mvc.perform(get(PATH).param("attention", "true").with(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].status").value("APPROVED"));
@@ -345,17 +402,35 @@ class PlanWorkflowIntegrationTest {
         var recommended = read(write(put(path + "/analysis"), analyst, Map.of("version", version(recorded), "weights",
                 Map.of("salary", 40, "retail", 40, "population", 20), "recommendationText", "Оценить возможности производства"))
                 .andExpect(status().isOk()));
-        var line = Map.of("productId", product.getId(), "plannedQuantity", "50", "plannedUnitPrice", "8.00");
-        var submitted = read(write(put(path + "/items"), manager, Map.of("version", version(recommended), "items", List.of(line), "submit", true))
-                .andExpect(status().isOk()));
+        var excessiveDiscount = Map.of("productId", product.getId(), "plannedQuantity", "50", "plannedUnitPrice", "8.71");
+        var blocked = read(write(put(path + "/items"), manager, Map.of("version", version(recommended),
+                "items", List.of(excessiveDiscount), "submit", true)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("NEEDS_CORRECTION"))
+                .andExpect(jsonPath("$.validationNote", containsString(product.getSku())))
+                .andExpect(jsonPath("$.validationNote", containsString("Минимальная цена 8.72 BYN"))));
+        mvc.perform(get(PATH).param("attention", "true").with(head)).andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        var line = Map.of("productId", product.getId(), "plannedQuantity", "50", "plannedUnitPrice", "8.72");
+        var submitted = read(write(put(path + "/items"), manager, Map.of("version", version(blocked), "items", List.of(line), "submit", true))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_REVIEW")));
         mvc.perform(get(path).with(head)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.planningCheck", containsString("превышением предельной скидки — 1")));
+                .andExpect(jsonPath("$.planningCheck", containsString("Предельная скидка соблюдена")));
+        product.setCurrentPrice(new BigDecimal("10.00"));
+        products.saveAndFlush(product);
+        write(post(path + "/review"), head, Map.of("version", version(submitted), "decision", "APPROVE",
+                "reviewComment", "Учтён спрос покупателей")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DISCOUNT_LIMIT"))
+                .andExpect(jsonPath("$.message", containsString("Минимальная цена 9.58 BYN")));
+        mvc.perform(get(path).with(head)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan.status").value("IN_REVIEW"));
         write(post(path + "/review"), head, Map.of("version", version(submitted), "decision", "REJECT"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.reviewComment").exists());
         var rejected = read(write(post(path + "/review"), head, Map.of("version", version(submitted), "decision", "REJECT",
                 "reviewComment", "Недостаточно производственных ресурсов")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED")));
-        submitSales(path, rejected, manager).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PLAN_STAGE"));
+        write(put(path + "/items"), manager, Map.of("version", version(rejected), "items", List.of(line)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PLAN_STAGE"));
         mvc.perform(get(path).with(head)).andExpect(status().isOk()).andExpect(jsonPath("$.canReview").value(false))
                 .andExpect(jsonPath("$.reviewComment").value("Недостаточно производственных ресурсов"));
         mvc.perform(get(PATH + "/results").with(head)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
@@ -371,7 +446,7 @@ class PlanWorkflowIntegrationTest {
         parameters.put("managerId", managerAccount.getId());
         parameters.put("requestAnalysis", true);
         var original = read(write(post(PATH), head, parameters).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("SALES_REVISION")));
+                .andExpect(jsonPath("$.status").value("AWAITING_ANALYSIS")));
         var id = original.get("id").asLong();
         var path = PATH + "/" + id;
         var item = new PlanItem();
@@ -380,8 +455,11 @@ class PlanWorkflowIntegrationTest {
         item.setPlannedQuantity(BigDecimal.ONE);
         item.setPlannedUnitPrice(new BigDecimal("4.50"));
         planItems.saveAndFlush(item);
-        var incomplete = read(submitSales(path, original, manager).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("SALES_REVISION")));
+        parameters.put("version", version(original));
+        parameters.put("requestAnalysis", false);
+        parameters.put("planningComment", "Уточнённое задание");
+        var incomplete = read(write(put(path), head, parameters).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AWAITING_ANALYSIS")));
 
         mvc.perform(delete(path).param("version", Long.toString(version(incomplete))).with(manager).with(csrf()))
                 .andExpect(status().isForbidden());
@@ -391,6 +469,7 @@ class PlanWorkflowIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED")));
         mvc.perform(get(path).with(head)).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].plannedAmount").value("4.50"));
         mvc.perform(get(PATH).param("attention", "true").with(manager)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        parameters.put("requestAnalysis", true);
         var replacement = read(write(post(PATH), head, parameters).andExpect(status().isCreated()));
 
         mvc.perform(delete(path).param("version", Long.toString(version(cancelled))).with(head).with(csrf()))
@@ -501,9 +580,7 @@ class PlanWorkflowIntegrationTest {
         return mvc.perform(request.with(actor).with(csrf()).contentType("application/json").content(json.writeValueAsBytes(body)));
     }
 
-    private ResultActions submitSales(String path, JsonNode plan, RequestPostProcessor manager) throws Exception {
-        return mvc.perform(post(path + "/sales").param("version", Long.toString(version(plan))).with(manager).with(csrf()));
-    }
+
 
     private JsonNode read(ResultActions result) throws Exception {
         return json.readTree(result.andReturn().getResponse().getContentAsByteArray());

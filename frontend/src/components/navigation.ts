@@ -30,6 +30,7 @@ const analystMenu = [
   { path: '/' },
   { path: '/shipments' },
   { path: '/regions' },
+  { path: '/purchasing-power' },
   { path: '/analytics', title: 'Аналитика сбыта', group: 'ПЛАНИРОВАНИЕ' },
   { path: '/statistics', title: 'Внешние данные', group: 'ПЛАНИРОВАНИЕ' },
   { path: '/profile' },

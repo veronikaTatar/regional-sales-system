@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
 import { AdminDialog } from '../administration/AdminDialog'
+import { formatCents, planCents } from './planFormat'
 import type { PlanDecision, PlanSummary } from './types'
 
 const decisions = {
@@ -20,7 +21,9 @@ export function PlanReviewDialog({ plan, decision, onClose, onSaved }: {
   const [error, setError] = useState('')
   const [fieldError, setFieldError] = useState('')
   const labels = decisions[decision]
-  const requiresReason = decision !== 'APPROVE'
+  const shortfall = decision === 'APPROVE' && plan.targetRevenue !== null
+    ? planCents(plan.targetRevenue) - planCents(plan.plannedRevenue) : 0n
+  const requiresReason = decision !== 'APPROVE' || shortfall > 0n
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -30,7 +33,7 @@ export function PlanReviewDialog({ plan, decision, onClose, onSaved }: {
     setError('')
     setFieldError('')
     if (requiresReason && !reviewComment) {
-      setFieldError(decision === 'RETURN' ? 'Укажите, что нужно исправить' : 'Укажите причину отказа')
+      setFieldError(shortfall > 0n ? 'Укажите причину утверждения ниже цели' : decision === 'RETURN' ? 'Укажите, что нужно исправить' : 'Укажите причину отказа')
       return
     }
     setBusy(true)
@@ -59,8 +62,9 @@ export function PlanReviewDialog({ plan, decision, onClose, onSaved }: {
             <option value="analyst">Аналитик — расчёт и рекомендация</option>
           </select>
         </label>}
+        {shortfall > 0n && <p className="plan-comment">Плановая выручка ниже цели на {formatCents(shortfall)} BYN.</p>}
         <label className="admin-field">
-          {labels.comment}
+          {shortfall > 0n ? 'Обоснование утверждения плана ниже цели' : labels.comment}
           <textarea name="reviewComment" rows={4} className="product-description" maxLength={2000} required={requiresReason}
             disabled={busy} aria-invalid={!!fieldError}/>
           {fieldError && <small className="field-error">{fieldError}</small>}

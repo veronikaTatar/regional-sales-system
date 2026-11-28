@@ -38,7 +38,7 @@ export function App() {
     '/plans': <PlansPage/>, '/approvals': <PlansPage mode="review"/>, '/purchasing-power': <AnalystTasksPage/>,
     '/statistics': <StatisticsPage/>, '/analytics': analyst ? <SalesAnalysisPage/> : <AnalyticsPage/>,
     '/recommendations': analyst ? <Navigate to="/purchasing-power?tab=recommendations" replace/> : <AnalyticsPage history/>,
-    '/reports': analyst ? <Navigate to="/analytics?tab=plan-fact" replace/> : <ReportsPage/>,
+    '/reports': analyst ? <Navigate to="/purchasing-power?tab=plan-fact" replace/> : <ReportsPage/>,
     '/directories': <AnalystDirectoriesPage/>,
   }
   return (

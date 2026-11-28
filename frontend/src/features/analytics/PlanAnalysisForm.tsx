@@ -4,7 +4,7 @@ import { Calculator, Send } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { normalizeDecimal, planCents } from '../plans/planFormat'
 import type { PlanSummary } from '../plans/types'
-import { AnalysisMetrics, AnalysisRanking, indicatorFormat } from './AnalysisResults'
+import { AnalysisMetrics, AnalysisRanking, indexFormat, indicatorFormat } from './AnalysisResults'
 import type { Estimate, Weights } from './types'
 
 type AnalysisAction = 'preview' | 'publish'
@@ -31,6 +31,11 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
     ? values.reduce<bigint>((sum, value) => sum + planCents(value ?? '0'), 0n) : null
   const valid = total === 10000n
   const path = '/plans/' + plan.id + '/analysis'
+  const templates = estimate ? [
+    { id: 'balanced', title: 'Сохранить текущий объём', text: `По региону ${plan.regionName} индекс покупательной способности составляет ${indexFormat.format(estimate.selected.index)}, расчётная доля региона — ${indicatorFormat.format(estimate.selected.sharePercent)} %. Предлагаю сохранить базовый объём плана и уточнить количество по товарам с учётом отгрузок за сопоставимый период. Менеджеру следует проверить доступность товаров и применимые цены перед отправкой проекта.` },
+    { id: 'growth', title: 'Рассмотреть увеличение', text: `По региону ${plan.regionName} индекс покупательной способности составляет ${indexFormat.format(estimate.selected.index)}, расчётная доля региона — ${indicatorFormat.format(estimate.selected.sharePercent)} %. Предлагаю рассмотреть увеличение объёма по товарам с устойчивыми отгрузками. Конкретные позиции и количество нужно подтвердить по истории продаж и возможностям поставки. Менеджеру следует проверить лимит затрат и предельную скидку.` },
+    { id: 'cautious', title: 'Осторожный план', text: `По региону ${plan.regionName} индекс покупательной способности составляет ${indexFormat.format(estimate.selected.index)}, расчётная доля региона — ${indicatorFormat.format(estimate.selected.sharePercent)} %. Предлагаю формировать осторожный проект на основе фактических отгрузок. Увеличение количества и изменение цены по отдельным товарам следует обосновать данными о спросе и согласовать с ограничениями задания.` },
+  ] : []
 
   async function save(event: FormEvent<HTMLFormElement>, action: AnalysisAction) {
     event.preventDefault()
@@ -98,6 +103,17 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
       <AnalysisRanking calculation={estimate.calculation} selectedRegionId={plan.regionId}/>
       <section className="panel plan-parameters analysis-section" aria-label="Подготовка рекомендации">
         <form className="analysis-form" onSubmit={event => void save(event, 'publish')}>
+          <label className="admin-field">
+            Заготовка рекомендации
+            <select defaultValue="" onChange={event => {
+              const selected = templates.find(template => template.id === event.target.value)
+              if (selected) setNote(selected.text)
+            }} disabled={busy !== null || stale}>
+              <option value="">Выберите заготовку</option>
+              {templates.map(template => <option key={template.id} value={template.id}>{template.title}</option>)}
+            </select>
+          </label>
+          <p className="plan-comment">Проверьте вывод по отгрузкам и уточните товары, количество и причины изменения перед отправкой.</p>
           <label className="admin-field">
             Рекомендация для менеджера
             <textarea className="product-description" name="recommendationText" placeholder="Укажите, по каким товарам стоит изменить объём или цену"

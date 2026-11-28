@@ -21,11 +21,24 @@ class MySqlSchemaIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test void migrationsAndReferenceDataArePresent() {
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success=1", Integer.class)).isEqualTo(13);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success=1", Integer.class)).isEqualTo(14);
         assertThat(jdbc.queryForObject("SELECT unit FROM statistical_indicators WHERE code='NON_FOOD_CPI_MOM'", String.class)).isEqualTo("%");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM roles", Integer.class)).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM regions", Integer.class)).isEqualTo(7);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'", Integer.class)).isEqualTo(16);
+    }
+
+    @Test void analystCanReceiveAPlanWithEmptyShipmentHistory() {
+        long region = jdbc.queryForObject("SELECT MIN(id) FROM regions", Long.class);
+        long user = user();
+        jdbc.update("""
+                INSERT INTO regional_plans(region_id, period_start, period_end, created_by_user_id, assigned_manager_id,
+                    status, sales_submitted_at, sales_shipment_count, sales_revenue)
+                VALUES (?, '2092-01-01', '2092-01-31', ?, ?, 'AWAITING_ANALYSIS', CURRENT_TIMESTAMP, 0, 0)
+                """, region, user, user);
+        long plan = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        assertCheck(() -> jdbc.update("UPDATE regional_plans SET sales_revenue=1 WHERE id=?", plan), "ck_plan_history_snapshot");
+        assertCheck(() -> jdbc.update("UPDATE regional_plans SET sales_shipment_count=-1 WHERE id=?", plan), "ck_plan_history_snapshot");
     }
 
     private long product() {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, Check, Pencil, Send, Undo2 } from 'lucide-react'
+import { ArrowLeft, Check, Pencil, Undo2 } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import { Loading } from '../components/Loading'
@@ -28,7 +28,7 @@ export function PlanDetailPage() {
   const [dialog, setDialog] = useState<'EDIT' | PlanDecision | null>(null)
   const [notice, setNotice] = useState('')
   const [failedCheck, setFailedCheck] = useState<PlanSummary | null>(null)
-  const [pendingAction, setPendingAction] = useState<'sales' | 'withdraw' | null>(null)
+  const [pendingAction, setPendingAction] = useState<'withdraw' | null>(null)
   const [actionError, setActionError] = useState('')
   const analyst = user?.role === 'ANALYST'
   const back = <Link to={analyst ? '/purchasing-power' : '/plans'} className="button button-secondary">
@@ -48,8 +48,7 @@ export function PlanDetailPage() {
   const showTask = !analyst || tab === 'task'
   const showResults = !analyst || tab === 'results'
   const progress = formatGoalProgress(planCents(plan.plannedRevenue), plan.targetRevenue)
-  const waitingForSales = plan.status === 'SALES_REVISION' || plan.status === 'AWAITING_SALES_DATA'
-  const managerWaiting = user?.role === 'MANAGER' && (waitingForSales || plan.status === 'AWAITING_ANALYSIS')
+  const managerWaiting = user?.role === 'MANAGER' && plan.status === 'AWAITING_ANALYSIS'
   const sales = detail.salesSubmission
   const shipmentFilters = sales && new URLSearchParams({
     regionId: String(plan.regionId), from: sales.period.from, to: sales.period.to,
@@ -66,18 +65,17 @@ export function PlanDetailPage() {
     if (saved.status === 'APPROVED') setNotice('План утверждён и опубликован для менеджера.')
     else if (saved.status === 'REJECTED') setNotice('Отказ зафиксирован.')
     else if (saved.status === 'IN_REVIEW') setNotice('Проект проверен и передан руководителю.')
-    else if (saved.status === 'SALES_REVISION') setNotice('')
     else if (dialog === 'RETURN') setNotice(saved.status === 'AWAITING_ANALYSIS'
       ? 'Замечания к рекомендации переданы аналитику.' : 'Замечания к проекту переданы менеджеру.')
     else if (plan.status === 'IN_REVIEW' && saved.status === 'IN_PROGRESS') setNotice('Проект доступен для редактирования.')
     else if (plan.status === 'AWAITING_ANALYSIS' && saved.status === 'IN_PROGRESS') setNotice('Рекомендация передана менеджеру.')
-    else if (saved.status === 'AWAITING_ANALYSIS' && plan.status !== 'AWAITING_ANALYSIS') setNotice('Сведения о продажах проверены и переданы аналитику.')
+    else if (saved.status === 'AWAITING_ANALYSIS' && plan.status !== 'AWAITING_ANALYSIS') setNotice('Задание передано аналитику.')
     else setNotice(dialog === 'EDIT' ? 'Параметры плана сохранены.' : 'Позиции плана сохранены.')
     await refresh()
     setFailedCheck(null)
   }
 
-  async function applyAction(action: 'sales' | 'withdraw') {
+  async function applyAction(action: 'withdraw') {
     if (pendingAction || loading) return
     setPendingAction(action)
     setNotice('')
@@ -134,6 +132,12 @@ export function PlanDetailPage() {
     ]}/>}
     {notice && <p className="alert admin-success" role="status">{notice}</p>}
     {actionError && <div className="alert alert-error" role="alert">{actionError}</div>}
+    {managerWaiting && <p className="alert" role="status">
+      Аналитик дорабатывает рекомендацию. После её передачи можно будет продолжить заполнение позиций плана.
+    </p>}
+    {analyst && plan.status === 'AWAITING_ANALYSIS' && detail.reviewComment && detail.recommendation && <p className="alert" role="status">
+      Руководитель вернул рекомендацию на доработку. Замечание находится во вкладке «Задание», прежняя рекомендация приведена для справки.
+    </p>}
     {showTask && <section className="panel plan-parameters" aria-labelledby="plan-parameters-heading">
       <div className="plan-parameters-heading">
         <h2 id="plan-parameters-heading">Задание</h2>
@@ -158,25 +162,19 @@ export function PlanDetailPage() {
       </div>}
     </section>}
 
-    {showTask && sales && <section className="panel plan-parameters analysis-section" aria-label="Сведения о продажах">
-      <div className="plan-parameters-heading"><h2>Сведения о продажах</h2></div>
+    {showTask && sales && <section className="panel plan-parameters analysis-section" aria-label="История отгрузок">
+      <div className="plan-parameters-heading"><h2>История отгрузок</h2></div>
       <dl>
         <div><dt>Отчётный период</dt><dd>{formatPeriod(sales.period.from, sales.period.to)}</dd></div>
         <div><dt>Строк отгрузок</dt><dd>{sales.shipmentCount.toLocaleString('ru-BY')}</dd></div>
         <div><dt>Фактическая выручка</dt><dd>{formatPlanMoney(sales.period.revenue)} BYN</dd></div>
-        {sales.submittedAt && <div><dt>Дата проверки</dt>
+        {sales.submittedAt && <div><dt>Дата среза для рекомендации</dt>
           <dd>{approvalDate.format(new Date(sales.submittedAt))}</dd></div>}
       </dl>
-      {waitingForSales && sales.shipmentCount === 0 && plan.validationNote && (
-        <div className="alert alert-error plan-validation-note" role="alert">{plan.validationNote}</div>
-      )}
-      {waitingForSales && sales.shipmentCount > 0 && <p className="plan-comment">Отгрузки найдены. Повторная проверка передаст задание на анализ.</p>}
-      {waitingForSales && shipmentFilters && <div className="product-page-actions plan-sales-actions">
-        <Link to={'/shipments?' + shipmentFilters} className="button button-secondary">Отгрузки за отчётный период</Link>
-        {detail.canSubmitSales && <button type="button" className="button button-primary" disabled={pendingAction !== null || loading} onClick={() => void applyAction('sales')}>
-          <Send size={16} aria-hidden="true"/>{pendingAction === 'sales' ? 'Проверяем отгрузки…' : 'Проверить отгрузки повторно'}
-        </button>}
-      </div>}
+      {sales.shipmentCount === 0 && <p className="plan-comment">
+        За этот период отгрузок нет. Аналитик может использовать другие периоды и внешние показатели, указав ограничение в рекомендации.
+      </p>}
+      {shipmentFilters && <Link to={'/shipments?' + shipmentFilters} className="text-button">Открыть историю отгрузок</Link>}
     </section>}
 
     {showResults && <div className="plan-metrics">
@@ -196,6 +194,9 @@ export function PlanDetailPage() {
     </div>}
 
     {analyst && tab === 'analysis' && <>
+      {plan.status === 'AWAITING_ANALYSIS' && detail.reviewComment && <div className="plan-review-note">
+        <strong>Замечание руководителя</strong><p className="plan-comment">{detail.reviewComment}</p>
+      </div>}
       <ShipmentAnalysis key={plan.id + ':' + detail.previous.from + ':' + detail.previous.to}
         region={{ id: plan.regionId, name: plan.regionName, from: detail.previous.from, to: detail.previous.to }}/>
       <PlanRegionIndicators key={plan.id} regionId={plan.regionId} regionName={plan.regionName} through={detail.previous.to}/>
@@ -203,12 +204,17 @@ export function PlanDetailPage() {
       {!detail.canAnalyze && !detail.recommendation && <p className="panel plan-parameters">Рекомендация по этому плану пока не подготовлена.</p>}
     </>}
 
-    {!analyst && detail.recommendation && <PlanRecommendation recommendation={detail.recommendation} linkToCalculation={user?.role !== 'MANAGER'}/>}
+    {!analyst && detail.recommendation && <>
+      {plan.status === 'AWAITING_ANALYSIS' && detail.reviewComment && <p className="alert" role="status">
+        Руководитель вернул рекомендацию аналитику. Приведённый ниже вывод будет обновлён после повторного анализа.
+      </p>}
+      <PlanRecommendation recommendation={detail.recommendation} linkToCalculation={user?.role !== 'MANAGER'}/>
+    </>}
     {showResults && detail.planningCheck && <section className="panel plan-parameters analysis-section" aria-label="Результат проверки проекта">
       <div className="plan-parameters-heading"><h2>Результат проверки проекта</h2></div>
       <p className="plan-comment">{detail.planningCheck}</p>
     </section>}
-    {showResults && plan.validationNote && !waitingForSales && <div className="alert alert-error plan-validation-note" role="alert">
+    {showResults && plan.validationNote && <div className="alert alert-error plan-validation-note" role="alert">
       <strong>Ошибки проверки позиций</strong>
       <p>{plan.validationNote}</p>
     </div>}
@@ -222,9 +228,7 @@ export function PlanDetailPage() {
       ) : <>
         <div className="plan-section-top"><h2>Позиции плана</h2></div>
         {managerWaiting && <p className="plan-empty-inline">
-          {waitingForSales
-            ? 'Позиции можно будет заполнить после проверки отгрузок и передачи рекомендации аналитиком.'
-            : 'Позиции можно будет заполнить после передачи рекомендации аналитиком.'}
+          Позиции можно будет заполнить после передачи рекомендации аналитиком.
         </p>}
         {detail.items.length > 0 && <div className="table-scroll">
             <table className="product-table plan-items-table">

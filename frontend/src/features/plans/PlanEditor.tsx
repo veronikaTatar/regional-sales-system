@@ -17,7 +17,7 @@ export function PlanEditor({ detail, onClose, onSaved }: {
   const options = useResource<PlanRegion[]>('/plans/options')
   const selection = initialPeriod(plan?.periodStart, plan?.periodEnd)
   const initialDates = periodDates(selection)
-  const assigned = !!plan?.sentToManagerAt
+  const assigned = !!plan && plan.status !== 'DRAFT'
   const canRequestAnalysis = !assigned || detail?.plan.status === 'AWAITING_SALES_DATA' || detail?.plan.status === 'SALES_REVISION'
   const fixed = plan && (assigned || initialDates.periodStart !== plan.periodStart || initialDates.periodEnd !== plan.periodEnd)
   const [period, setPeriod] = useState(selection)

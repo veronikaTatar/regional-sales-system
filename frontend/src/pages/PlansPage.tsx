@@ -12,7 +12,7 @@ import { PageHeading } from './WorkspacePages'
 
 export function PlansPage({ mode = 'plans', embedded = false }: { mode?: 'plans' | 'review' | 'analysis'; embedded?: boolean }) {
   const { user } = useAuth()
-  const plans = useResource<PlanSummary[]>(mode === 'plans' ? '/plans' : '/plans?attention=true', true)
+  const plans = useResource<PlanSummary[]>(mode === 'review' ? '/plans?attention=true' : '/plans', true)
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const [removal, setRemoval] = useState<{ plan: PlanSummary; action: 'cancel' | 'delete' } | null>(null)
@@ -24,7 +24,7 @@ export function PlansPage({ mode = 'plans', embedded = false }: { mode?: 'plans'
     plans: { title: 'Региональные планы', subtitle: user?.role === 'MANAGER'
       ? 'Задания и проекты планов по вашим регионам.' : 'Параметры планирования и проекты региональных планов.', list: 'Планы продаж', empty: 'Планов пока нет' },
     review: { title: 'Согласование планов', subtitle: 'Проекты с результатами проверки плановых показателей.', list: 'На согласовании', empty: 'Планов на согласовании нет' },
-    analysis: { title: 'Задания на анализ', subtitle: 'Региональные планы, ожидающие рекомендации аналитика.', list: 'К анализу', empty: 'Заданий на анализ пока нет' },
+    analysis: { title: 'Задания на анализ', subtitle: 'Переданные задания и планы, готовые к анализу.', list: 'Переданные задания', empty: 'Переданных заданий пока нет' },
   }[mode]
 
   return <>
@@ -82,7 +82,7 @@ export function PlansPage({ mode = 'plans', embedded = false }: { mode?: 'plans'
           <div className="empty-state">
             <ClipboardList size={40} strokeWidth={1.3} aria-hidden="true"/>
             <h2>{heading.empty}</h2>
-            {mode === 'analysis' && <p>Задание появится здесь после проверки отгрузок по региональному плану.</p>}
+            {mode === 'analysis' && <p>Задание появится здесь после передачи руководителем.</p>}
             {mode === 'plans' && <p>{user?.role === 'MANAGER'
               ? 'Здесь появится задание по региональному плану.'
               : 'Задайте параметры планирования и передайте задание на анализ.'}</p>}
