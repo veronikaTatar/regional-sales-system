@@ -87,4 +87,77 @@ class AuthIntegrationTest {
         var next=mvc.perform(get("/api/auth/csrf").session(session)).andReturn();var nextToken=json.readTree(next.getResponse().getContentAsString()).get("token").asText();
         mvc.perform(post("/api/auth/logout").session(session).header("X-CSRF-TOKEN",nextToken)).andExpect(status().isNoContent());
     }
+    private MvcResult signIn(String login, String password) throws Exception {
+        return mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(new AuthDtos.LoginRequest(login, password))))
+                .andExpect(status().isOk()).andReturn();
+    }
+    private String passwordBody(String current, String next, String confirm) throws Exception {
+        return json.writeValueAsString(new AuthDtos.ChangePasswordRequest(current, next, confirm));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(RoleCode.class)
+    void everyRoleChangesOwnPasswordKeepsCurrentSessionAndRevokesOthers(RoleCode role) throws Exception {
+        var login = login();
+        register(login);
+        var account = users.findByLogin(login).orElseThrow();
+        account.setRole(roles.findByCode(role).orElseThrow()); users.saveAndFlush(account);
+        var current = (MockHttpSession) signIn(login, "Password123!").getRequest().getSession(false);
+        var other = (MockHttpSession) signIn(login, "Password123!").getRequest().getSession(false);
+        var previousId = current.getId();
+        mvc.perform(post("/api/auth/password").session(current).with(csrf()).contentType("application/json")
+                .content(passwordBody("Password123!", "UpdatedPass456!", "UpdatedPass456!")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasPassword").value(true))
+                .andExpect(jsonPath("$.role").value(role.name())).andExpect(jsonPath("$.passwordHash").doesNotExist());
+        assertThat(current.getId()).isNotEqualTo(previousId);
+        assertThat(encoder.matches("UpdatedPass456!", users.findByLogin(login).orElseThrow().getPasswordHash())).isTrue();
+        mvc.perform(get("/api/auth/me").session(current)).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").session(other)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(new AuthDtos.LoginRequest(login, "Password123!")))).andExpect(status().isUnauthorized());
+        signIn(login, "UpdatedPass456!");
+    }
+
+    @Test void passwordChangeRejectsInvalidInputWithoutRevokingSession() throws Exception {
+        var login = login(); var session = (MockHttpSession)register(login).getRequest().getSession(false);
+        String[][] cases = {{"wrong-password", "UpdatedPass456!", "UpdatedPass456!", "currentPassword"},
+                {"Password123!", "UpdatedPass456!", "different", "confirmPassword"},
+                {"Password123!", "short", "short", "newPassword"},
+                {"Password123!", "я".repeat(40), "я".repeat(40), "newPassword"},
+                {"Password123!", "Password123!", "Password123!", "newPassword"},
+                {null, "UpdatedPass456!", "UpdatedPass456!", "currentPassword"}};
+        for (var values : cases) {
+            mvc.perform(post("/api/auth/password").session(session).with(csrf()).contentType("application/json")
+                    .content(passwordBody(values[0], values[1], values[2])))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors." + values[3]).exists());
+        }
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk());
+        assertThat(encoder.matches("Password123!", users.findByLogin(login).orElseThrow().getPasswordHash())).isTrue();
+        var body = passwordBody("Password123!", "UpdatedPass456!", "UpdatedPass456!");
+        mvc.perform(post("/api/auth/password").with(csrf()).contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/password").session(session).contentType("application/json").content(body)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/password").session(session).with(csrf()).contentType("application/json")
+                .content(body.replace("{", "{\"userId\":999,"))).andExpect(status().isBadRequest());
+    }
+
+    @Test void googleOnlyAccountCanSetLocalPasswordAndKeepGoogleSession() throws Exception {
+        var login = login(); register(login);
+        var account = users.findByLogin(login).orElseThrow(); account.setPasswordHash(null); users.saveAndFlush(account);
+        var token = new org.springframework.security.oauth2.core.oidc.OidcIdToken("test-token", java.time.Instant.now(),
+                java.time.Instant.now().plusSeconds(300), java.util.Map.of("sub", "google-subject"));
+        var delegate = new org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser(
+                java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_MANAGER")), token);
+        var principal = new by.regsales.security.AppPrincipal(account, delegate);
+        var result = mvc.perform(post("/api/auth/password").with(csrf())
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin().oidcUser(principal))
+                .contentType("application/json").content(passwordBody(null, "GoogleLocal456!", "GoogleLocal456!")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasPassword").value(true)).andReturn();
+        var session = (MockHttpSession) result.getRequest().getSession(false);
+        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk());
+        var context = (org.springframework.security.core.context.SecurityContext) session.getAttribute("SPRING_SECURITY_CONTEXT");
+        assertThat(context.getAuthentication()).isInstanceOf(org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken.class);
+        signIn(login, "GoogleLocal456!");
+    }
+
 }

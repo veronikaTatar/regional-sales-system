@@ -5,6 +5,8 @@ import by.regsales.analytics.AnalyticsDtos.PreviewInput;
 import by.regsales.analytics.AnalyticsDtos.PublishInput;
 import by.regsales.analytics.AnalyticsDtos.Recommendation;
 import by.regsales.analytics.AnalyticsService;
+import by.regsales.analytics.AnalyticsCache;
+import com.fasterxml.jackson.core.type.TypeReference;
 import by.regsales.analytics.PurchasingPowerCalculator;
 import by.regsales.catalog.RegionScopeService;
 import by.regsales.common.ApiException;
@@ -75,6 +77,7 @@ public class PlanService {
     private final ShipmentRepository shipments;
     private final AnalyticsService analytics;
     private final Validator validator;
+    private final AnalyticsCache cache;
 
     public List<RegionChoice> options(AppPrincipal actor) {
         requireRole(actor, RoleCode.SALES_HEAD);
@@ -90,15 +93,24 @@ public class PlanService {
         return summarize(visiblePlans(account(actor), attention));
     }
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public List<Result> results(AppPrincipal actor) {
         var user = account(actor);
         var approved = user.getRole().getCode() == RoleCode.MANAGER
                 ? visiblePlans(user, false).stream().filter(plan -> plan.getStatus() == PlanStatus.APPROVED).toList()
                 : plans.findByStatusOrderByPeriodStartDescIdDesc(PlanStatus.APPROVED);
         if (approved.isEmpty()) return List.of();
-        var facts = shipments.factByPlan(approved.stream().map(RegionalPlan::getId).toList()).stream()
-                .collect(Collectors.toMap(ShipmentRepository.PlanTotal::getPlanId, ShipmentRepository.PlanTotal::getRevenue));
-        return summarize(approved).stream().map(plan -> new Result(plan, facts.getOrDefault(plan.id(), ZERO_REVENUE))).toList();
+        var ids = approved.stream().map(RegionalPlan::getId).sorted().toList();
+        var totals = cache.remember("plan-performance", ids, new TypeReference<Map<Long, PlanRevenue>>() {}, () -> {
+            var planned = items.revenueByPlan(ids).stream().collect(Collectors.toMap(
+                    PlanItemRepository.RevenueTotal::getPlanId, PlanItemRepository.RevenueTotal::getRevenue));
+            var actual = shipments.factByPlan(ids).stream().collect(Collectors.toMap(
+                    ShipmentRepository.PlanTotal::getPlanId, ShipmentRepository.PlanTotal::getRevenue));
+            return ids.stream().collect(Collectors.toMap(id -> id, id -> new PlanRevenue(
+                    planned.getOrDefault(id, ZERO_REVENUE), actual.getOrDefault(id, ZERO_REVENUE))));
+        });
+        return approved.stream().map(plan -> new Result(Summary.from(plan, totals.get(plan.getId()).planned()),
+                totals.get(plan.getId()).actual())).toList();
     }
 
     private List<RegionalPlan> visiblePlans(AppUser user, boolean attention) {
@@ -130,6 +142,7 @@ public class PlanService {
         return visible.stream().map(plan -> Summary.from(plan, revenue.getOrDefault(plan.getId(), BigDecimal.ZERO))).toList();
     }
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Detail detail(Long id, AppPrincipal actor) {
         var user = account(actor);
         var plan = findPlan(id, false);
@@ -143,7 +156,8 @@ public class PlanService {
         var saved = items.findByRegionalPlanIdOrderByProductNameAscIdAsc(id);
         var previous = previousFacts(plan);
         var actual = plan.getStatus() == PlanStatus.APPROVED
-                ? facts(plan, plan.getPeriodStart(), plan.getPeriodEnd()) : null;
+                ? cache.remember("plan-actual-products", List.of(plan.getRegion().getId(), plan.getPeriodStart(), plan.getPeriodEnd()),
+                    new TypeReference<Facts>() {}, () -> facts(plan, plan.getPeriodStart(), plan.getPeriodEnd())) : null;
         var lines = saved.stream().map(item -> {
             var product = item.getProduct();
             return new Item(product.getId(), product.getSku(), product.getName(), product.getUnit(),
@@ -166,7 +180,9 @@ public class PlanService {
         var plan = new RegionalPlan();
         plan.setCreatedByUser(head);
         applyParameters(plan, input);
-        return Summary.from(plans.saveAndFlush(plan), BigDecimal.ZERO);
+        plans.saveAndFlush(plan);
+        cache.invalidateAfterCommit();
+        return Summary.from(plan, BigDecimal.ZERO);
     }
 
     @Transactional
@@ -175,6 +191,7 @@ public class PlanService {
         if (!canEditParameters(plan)) throw invalidStage("Параметры плана недоступны для редактирования");
         applyParameters(plan, input);
         plans.saveAndFlush(plan);
+        cache.invalidateAfterCommit();
         return summary(plan);
     }
 
@@ -187,6 +204,7 @@ public class PlanService {
         plan.setStatus(PlanStatus.CANCELLED);
         plan.setUpdatedAt(Instant.now());
         plans.saveAndFlush(plan);
+        cache.invalidateAfterCommit();
         return summary(plan);
     }
 
@@ -196,6 +214,7 @@ public class PlanService {
         if (plan.getStatus() == PlanStatus.APPROVED) throw invalidStage("Утверждённый план защищён от удаления");
         items.deleteForPlan(id);
         plans.delete(plan);
+        cache.invalidateAfterCommit();
     }
 
     // Convert plans created by the former sales-check workflow to analyst tasks.
@@ -209,6 +228,7 @@ public class PlanService {
             sendToAnalysis(plan, previousFacts(plan), now);
             if (plan.getAnalyticalRecommendation() == null) plan.setSentToManagerAt(null);
         }
+        cache.invalidateAfterCommit();
     }
 
     private static void sendToAnalysis(RegionalPlan plan, Facts reported, Instant now) {
@@ -249,6 +269,7 @@ public class PlanService {
         plan.setSalesRevenue(reported.period().revenue());
         plan.setUpdatedAt(now);
         plans.saveAndFlush(plan);
+        cache.invalidateAfterCommit();
         return summary(plan);
     }
 
@@ -271,6 +292,7 @@ public class PlanService {
             plan.setPlanningCheck(null);
             plan.setUpdatedAt(Instant.now());
             plans.saveAndFlush(plan);
+            cache.invalidateAfterCommit();
             return summary(plan);
         }
 
@@ -291,6 +313,7 @@ public class PlanService {
         plan.setPlanningCheck(input.submit() ? checkPlanningParameters(plan, input.items()) : null);
         plan.setUpdatedAt(Instant.now());
         items.saveAllAndFlush(changes);
+        cache.invalidateAfterCommit();
         return summary(plan);
     }
 
@@ -302,6 +325,7 @@ public class PlanService {
         plan.setPlanningCheck(null);
         plan.setUpdatedAt(Instant.now());
         plans.saveAndFlush(plan);
+        cache.invalidateAfterCommit();
         return summary(plan);
     }
 
@@ -342,6 +366,7 @@ public class PlanService {
         plan.setReviewComment(input.reviewComment());
         plan.setUpdatedAt(now);
         plans.saveAndFlush(plan);
+        cache.invalidateAfterCommit();
         return summary(plan);
     }
 
@@ -591,6 +616,8 @@ public class PlanService {
     private static ApiException fieldError(String field, String message) {
         return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Проверьте заполнение плана", Map.of(field, message));
     }
+
+    private record PlanRevenue(BigDecimal planned, BigDecimal actual) {}
 
     private record Facts(SalesPeriod period, Map<Long, Sales> byProduct, long shipmentCount) {}
 }

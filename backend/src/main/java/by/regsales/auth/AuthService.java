@@ -65,6 +65,35 @@ public class AuthService {
         if (name != null) user.setFullName(name);
     }
 
+    @Transactional
+    public AppUser changePassword(by.regsales.security.AppPrincipal principal, AuthDtos.ChangePasswordRequest request) {
+        // Use the same lock as administrative password resets and account blocking.
+        roles.lockByCode(RoleCode.ADMIN).orElseThrow();
+        var user = users.findById(principal.getId()).filter(account -> account.isActive()
+                && account.getSessionVersion() == principal.getSessionVersion()).orElseThrow(() ->
+                new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Войдите в систему"));
+        if (user.getPasswordHash() != null && (request.currentPassword() == null
+                || request.currentPassword().getBytes(StandardCharsets.UTF_8).length > 72
+                || !passwords.matches(request.currentPassword(), user.getPasswordHash()))) {
+            throw fieldError("INVALID_CURRENT_PASSWORD", "currentPassword", "Текущий пароль указан неверно");
+        }
+        if (user.getPasswordHash() == null && principal.getDelegate() == null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "GOOGLE_LOGIN_REQUIRED", "Войдите через Google, чтобы установить пароль");
+        }
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw fieldError("PASSWORD_MISMATCH", "confirmPassword", "Пароли не совпадают");
+        }
+        if (request.newPassword().isBlank() || request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw fieldError("VALIDATION_ERROR", "newPassword", "Пароль: от 8 символов и не более 72 байт UTF-8");
+        }
+        if (user.getPasswordHash() != null && passwords.matches(request.newPassword(), user.getPasswordHash())) {
+            throw fieldError("PASSWORD_UNCHANGED", "newPassword", "Новый пароль должен отличаться от текущего");
+        }
+        user.setPasswordHash(hashPassword(request.newPassword()));
+        user.setSessionVersion(user.getSessionVersion() + 1);
+        return users.saveAndFlush(user);
+    }
+
     String hashPassword(String password) {
         if (password.isBlank()) {
             throw fieldError("VALIDATION_ERROR", "password", "Введите пароль");

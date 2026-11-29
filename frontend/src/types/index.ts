@@ -1,5 +1,6 @@
 export type Role = 'ADMIN' | 'ANALYST' | 'MANAGER' | 'SALES_HEAD'
 export interface User {
+  hasPassword?: boolean
   id: number
   login: string
   email: string | null

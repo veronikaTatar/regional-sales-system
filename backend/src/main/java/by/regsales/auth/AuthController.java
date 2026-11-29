@@ -40,6 +40,17 @@ public class AuthController {
             throw new by.regsales.common.ApiException(HttpStatus.UNAUTHORIZED,"INVALID_CREDENTIALS","Неверный логин или пароль либо учётная запись отключена");
         }
     }
+    @PostMapping("/password") public UserView changePassword(@Valid @RequestBody ChangePasswordRequest body,
+            @AuthenticationPrincipal AppPrincipal principal, Authentication authentication,
+            HttpServletRequest request, HttpServletResponse response) {
+        var user = service.changePassword(principal, body);
+        var fresh = new AppPrincipal(user, principal.getDelegate());
+        Authentication refreshed = authentication instanceof org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken oauth
+                ? new org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken(fresh, fresh.getAuthorities(), oauth.getAuthorizedClientRegistrationId())
+                : UsernamePasswordAuthenticationToken.authenticated(fresh, null, fresh.getAuthorities());
+        authenticate(refreshed, request, response);
+        return UserView.from(user);
+    }
     @GetMapping("/me") public UserView me(@AuthenticationPrincipal AppPrincipal principal) {
         return UserView.from(service.current(principal.getId()));
     }
