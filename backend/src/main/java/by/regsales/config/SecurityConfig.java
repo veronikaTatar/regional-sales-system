@@ -50,6 +50,7 @@ public class SecurityConfig {
             .requestCache(c->c.disable())
             .authorizeHttpRequests(a->a
                 .requestMatchers("/api/auth/csrf","/api/auth/providers","/api/auth/login","/api/auth/register","/actuator/health","/error","/v3/api-docs/**","/swagger-ui/**","/swagger-ui.html","/oauth2/**","/login/oauth2/**").permitAll()
+                .requestMatchers("/api/internal-data", "/api/internal-data/**").hasRole("ADMIN")
                 .requestMatchers("/api/users", "/api/users/**", "/api/roles").hasRole("ADMIN")
                 .requestMatchers("/api/products/manage", "/api/products/import", "/api/products/export",
                         "/api/products/*/status", "/api/products/price-history", "/api/products/price-history/**").hasRole("MANAGER")

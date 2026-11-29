@@ -1,0 +1,14 @@
+.internal-data-imports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.internal-data-card { padding: 22px; }
+.internal-data-card h2, .internal-data-toolbar h2 { margin: 0; font-size: 15px; }
+.internal-data-card p, .internal-data-help { color: #526977; font-size: 12px; line-height: 1.7; }
+.internal-data-card p { margin: 12px 0 18px; }
+.internal-data-help { margin: 16px 0 22px; }
+.internal-data-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; padding: 18px 20px; }
+.internal-data-toolbar .search-input { width: 300px; max-width: 100%; }
+.internal-data-toolbar input { min-width: 0; width: 100%; }
+.internal-data-table { margin-top: 18px; }
+@media (max-width: 850px) { .internal-data-imports { grid-template-columns: 1fr; } }
+
+.internal-data-tabs button { border: 0; padding: 9px 13px; color: #45606a; font-size: 12px; font-weight: 650; border-radius: 5px; background: transparent; cursor: pointer; }
+.internal-data-tabs button[aria-pressed="true"] { background: white; color: #117668; box-shadow: 0 1px 3px #17374016; }

@@ -21,6 +21,7 @@ export const pages: PageDefinition[] = [
   { path: '/plans', title: 'Региональные планы', subtitle: 'Планирование региональных продаж', icon: ClipboardList, group: 'ПЛАНИРОВАНИЕ', roles: planRoles },
   { path: '/approvals', title: 'Согласование планов', subtitle: 'Проверка и утверждение планов продаж', icon: BadgeCheck, group: 'ПЛАНИРОВАНИЕ', roles: ['SALES_HEAD'] },
   { path: '/reports', title: 'Отчётность', subtitle: 'Плановые и фактические результаты продаж', icon: FileChartColumnIncreasing, group: 'ПЛАНИРОВАНИЕ', roles: planDetailRoles },
+  { path: '/internal-data', title: 'Внутренние данные', subtitle: 'Себестоимость и складские остатки', icon: Database, group: 'УПРАВЛЕНИЕ', roles: ['ADMIN'] },
   { path: '/administration', title: 'Пользователи', subtitle: 'Учётные записи и права доступа', icon: UsersRound, group: 'УПРАВЛЕНИЕ', roles: ['ADMIN'] },
   { path: '/profile', title: 'Мой профиль', subtitle: 'Данные вашей учётной записи', icon: UserRound, group: 'УЧЁТНАЯ ЗАПИСЬ', roles: all },
   { path: '/directories', title: 'Справочники', subtitle: 'Продукция и регионы', icon: Package, group: '', roles: ['ANALYST'] },

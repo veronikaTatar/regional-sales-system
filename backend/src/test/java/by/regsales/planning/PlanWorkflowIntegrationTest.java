@@ -81,8 +81,15 @@ class PlanWorkflowIntegrationTest {
     @Autowired StatisticsImportRepository statisticsImports;
     @Autowired StatisticalIndicatorRepository indicators;
     @Autowired PlanService workflow;
+    @Autowired by.regsales.internaldata.InternalDataService internalData;
+    @Autowired by.regsales.repository.InternalDataImportRepository internalImports;
+    @Autowired by.regsales.repository.ProductCostRepository costs;
+    @Autowired by.regsales.repository.StockBalanceRepository stocks;
 
     @AfterEach void cleanPlanData() {
+        internalImports.deleteAllInBatch();
+        costs.deleteAllInBatch();
+        stocks.deleteAllInBatch();
         planItems.deleteAllInBatch();
         plans.deleteAllInBatch();
         recommendations.deleteAllInBatch();
@@ -539,6 +546,83 @@ class PlanWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.calculation.source").value("BELSTAT"));
     }
 
+    @Test void rechecksChangedCostsAndStockBeforeApprovalAndStoresSuccessfulChecks() throws Exception {
+        var head = as(account(RoleCode.SALES_HEAD));
+        var analyst = as(account(RoleCode.ANALYST));
+        var responsible = account(RoleCode.MANAGER);
+        var manager = as(responsible);
+        var admin = new AppPrincipal(account(RoleCode.ADMIN));
+        var region = region("BY-VI"); assign(responsible, region);
+        var product = product();
+        var parameters = parameters(region);
+        parameters.put("managerId", responsible.getId()); parameters.put("requestAnalysis", true);
+        parameters.put("budgetLimit", "100.00");
+        var plan = read(write(post(PATH), head, parameters).andExpect(status().isCreated()));
+        var path = PATH + "/" + plan.get("id").asLong();
+        var recommended = read(write(put(path + "/analysis"), analyst, Map.of("version", version(plan),
+                "weights", Map.of("salary", 40, "retail", 40, "population", 20), "recommendationText", "План по текущим остаткам"))
+                .andExpect(status().isOk()));
+        var line = Map.of("productId", product.getId(), "plannedQuantity", "10", "plannedUnitPrice", "10.00");
+        var ready = read(write(put(path + "/items"), manager, Map.of("version", version(recommended), "items", List.of(line), "submit", true))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_REVIEW")));
+        internalData.importCosts(internalWorkbook(true, new Object[][]{{product.getSku(), "10.01", "01.01.2026"}}), admin);
+        mvc.perform(get(path).with(head)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.planningCheck", containsString("превышен на 0.10 BYN")));
+        var approval = Map.of("version", version(ready), "decision", "APPROVE", "reviewComment", "Обоснование меньшей выручки");
+        write(post(path + "/review"), head, approval).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PLANNING_LIMITS"))
+                .andExpect(jsonPath("$.fieldErrors.budgetLimit", containsString("0.10")));
+        assertThat(plans.findById(plan.get("id").asLong()).orElseThrow().getStatus()).isEqualTo(by.regsales.domain.PlanStatus.IN_REVIEW);
+        internalData.importCosts(internalWorkbook(true, new Object[][]{{product.getSku(), "10.00", "01.01.2026"}}), admin);
+        internalData.importStocks(internalWorkbook(false, new Object[][]{{"01.01.2026", "Основной", product.getSku(), "10", "1"}}), admin);
+        write(post(path + "/review"), head, approval).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PLANNING_LIMITS"))
+                .andExpect(jsonPath("$.message", containsString("не хватает 1")));
+        internalData.importStocks(internalWorkbook(false, new Object[][]{{"01.01.2026", "Основной", product.getSku(), "12", "2"}}), admin);
+        write(post(path + "/review"), head, approval).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        mvc.perform(get(path).with(head)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.planningCheck", containsString("Лимит затрат соблюдён")))
+                .andExpect(jsonPath("$.planningCheck", containsString("Товарных ресурсов по загруженному срезу достаточно")))
+                .andExpect(jsonPath("$.planningCheck", containsString("100.00 BYN")));
+    }
+
+    @Test void absentInternalDataProducesConcreteRemarksAndBlocksApprovalUntilImported() throws Exception {
+        var head = as(account(RoleCode.SALES_HEAD)); var analyst = as(account(RoleCode.ANALYST));
+        var responsible = account(RoleCode.MANAGER); var manager = as(responsible);
+        var region = region("BY-HM"); assign(responsible, region);
+        var product = product(); costs.deleteAllInBatch(); stocks.deleteAllInBatch();
+        var parameters = parameters(region); parameters.put("managerId", responsible.getId()); parameters.put("requestAnalysis", true);
+        var plan = read(write(post(PATH), head, parameters).andExpect(status().isCreated()));
+        var path = PATH + "/" + plan.get("id").asLong();
+        var recommended = read(write(put(path + "/analysis"), analyst, Map.of("version", version(plan),
+                "weights", Map.of("salary", 40, "retail", 40, "population", 20), "recommendationText", "Проект для проверки"))
+                .andExpect(status().isOk()));
+        var ready = read(write(put(path + "/items"), manager, Map.of("version", version(recommended), "items",
+                List.of(Map.of("productId", product.getId(), "plannedQuantity", "10", "plannedUnitPrice", "60.00")), "submit", true))
+                .andExpect(status().isOk()));
+        mvc.perform(get(path).with(head)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.planningCheck", containsString("нет себестоимости")))
+                .andExpect(jsonPath("$.planningCheck", containsString("Складские остатки не загружены")));
+        write(post(path + "/review"), head, Map.of("version", version(ready), "decision", "APPROVE"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PLANNING_LIMITS"));
+    }
+
+    private static MockMultipartFile internalWorkbook(boolean costs, Object[][] rows) throws Exception {
+        var headers = costs ? List.of("Артикул", "Себестоимость единицы, BYN", "Дата начала действия")
+                : List.of("Дата среза", "Склад", "Артикул", "Остаток", "Резерв под существующие обязательства");
+        try (var workbook = new XSSFWorkbook(); var output = new ByteArrayOutputStream()) {
+            var sheet = workbook.createSheet(costs ? "Себестоимость" : "Остатки");
+            var header = sheet.createRow(0);
+            for (int c = 0; c < headers.size(); c++) header.createCell(c).setCellValue(headers.get(c));
+            for (int r = 0; r < rows.length; r++) {
+                var row = sheet.createRow(r + 1);
+                for (int c = 0; c < rows[r].length; c++) row.createCell(c).setCellValue(rows[r][c].toString());
+            }
+            workbook.write(output);
+            return new MockMultipartFile("file", "internal.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+        }
+    }
+
     private static MockMultipartFile annualWorkbook(String field, int year, boolean transposed, String value) throws Exception {
         var names = List.of("Брестская область", "Витебская", "Гомельская", "Гродненская область",
                 "Минская область", "Могилёвская", "г.Минск");
@@ -636,7 +720,15 @@ class PlanWorkflowIntegrationTest {
         product.setSku("PLAN-" + UUID.randomUUID());
         product.setName("Розетка");
         product.setCurrentPrice(new BigDecimal("9.10"));
-        return products.saveAndFlush(product);
+        products.saveAndFlush(product);
+        var cost = new by.regsales.domain.ProductCost();
+        cost.setProduct(product); cost.setUnitCost(new BigDecimal("1.00")); cost.setValidFrom(LocalDate.of(2020, 1, 1));
+        costs.saveAndFlush(cost);
+        var stock = new by.regsales.domain.StockBalance();
+        stock.setProduct(product); stock.setSnapshotDate(LocalDate.of(2026, 1, 1)); stock.setWarehouse("Тестовый склад");
+        stock.setQuantity(new BigDecimal("10000")); stock.setReservedQuantity(BigDecimal.ZERO);
+        stocks.saveAndFlush(stock);
+        return product;
     }
 
     private void shipment(AppUser user, Region region, Product product, String date, String quantity, String price) {

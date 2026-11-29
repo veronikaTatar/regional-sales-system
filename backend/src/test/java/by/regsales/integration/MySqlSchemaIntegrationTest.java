@@ -21,11 +21,11 @@ class MySqlSchemaIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test void migrationsAndReferenceDataArePresent() {
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success=1", Integer.class)).isEqualTo(14);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success=1", Integer.class)).isEqualTo(15);
         assertThat(jdbc.queryForObject("SELECT unit FROM statistical_indicators WHERE code='NON_FOOD_CPI_MOM'", String.class)).isEqualTo("%");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM roles", Integer.class)).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM regions", Integer.class)).isEqualTo(7);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'", Integer.class)).isEqualTo(16);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE'", Integer.class)).isEqualTo(19);
     }
 
     @Test void analystCanReceiveAPlanWithEmptyShipmentHistory() {
@@ -39,6 +39,16 @@ class MySqlSchemaIntegrationTest {
         long plan = jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         assertCheck(() -> jdbc.update("UPDATE regional_plans SET sales_revenue=1 WHERE id=?", plan), "ck_plan_history_snapshot");
         assertCheck(() -> jdbc.update("UPDATE regional_plans SET sales_shipment_count=-1 WHERE id=?", plan), "ck_plan_history_snapshot");
+    }
+
+    @Test void internalDataEnforcesValidCostsAndReserves() {
+        long product = product();
+        jdbc.update("INSERT INTO product_costs(product_id,unit_cost,valid_from) VALUES(?,3.25,'2026-01-01')", product);
+        assertCheck(() -> jdbc.update("UPDATE product_costs SET unit_cost=0 WHERE product_id=?", product), "ck_unit_cost");
+        jdbc.update("INSERT INTO stock_balances(product_id,snapshot_date,warehouse,quantity,reserved_quantity) VALUES(?,'2026-01-01','Основной',10,4)", product);
+        assertCheck(() -> jdbc.update("UPDATE stock_balances SET reserved_quantity=11 WHERE product_id=?", product), "ck_stock_quantities");
+        assertCheck(() -> jdbc.update("UPDATE stock_balances SET quantity=-1 WHERE product_id=?", product), "ck_stock_quantities");
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM products WHERE id=?", product)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private long product() {

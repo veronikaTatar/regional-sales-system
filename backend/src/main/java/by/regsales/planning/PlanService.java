@@ -8,6 +8,7 @@ import by.regsales.analytics.AnalyticsService;
 import by.regsales.analytics.PurchasingPowerCalculator;
 import by.regsales.catalog.RegionScopeService;
 import by.regsales.common.ApiException;
+import by.regsales.internaldata.InternalDataService;
 import by.regsales.common.CalendarPeriod;
 import by.regsales.domain.AppUser;
 import by.regsales.domain.PlanItem;
@@ -75,6 +76,7 @@ public class PlanService {
     private final ShipmentRepository shipments;
     private final AnalyticsService analytics;
     private final Validator validator;
+    private final InternalDataService internalData;
 
     public List<RegionChoice> options(AppPrincipal actor) {
         requireRole(actor, RoleCode.SALES_HEAD);
@@ -157,7 +159,9 @@ public class PlanService {
                 plan.getApprovedByUser() == null ? null : plan.getApprovedByUser().getFullName(), plan.getApprovedAt(),
                 head && canEditParameters(plan), canEditItems, head && onReview, canAnalyze, manager && onReview, false,
                 recommendation, lines, canEditItems ? offers(plan, recommendation) : List.of(),
-                previous.period(), actual == null ? null : actual.period(), salesSubmission(plan, previous), plan.getPlanningCheck());
+                previous.period(), actual == null ? null : actual.period(), salesSubmission(plan, previous),
+                onReview ? checkPlanningParameters(plan, saved.stream().map(item -> new LineInput(item.getProduct().getId(),
+                        item.getPlannedQuantity(), item.getPlannedUnitPrice())).toList()) : plan.getPlanningCheck());
     }
 
     @Transactional
@@ -322,6 +326,10 @@ public class PlanService {
             var errors = discountErrors(plan, lines, catalog);
             if (!errors.isEmpty()) throw new ApiException(HttpStatus.CONFLICT, "DISCOUNT_LIMIT",
                     "Верните проект менеджеру. " + String.join(" ", errors.values()), errors);
+            var resources = internalData.check(plan, lines);
+            if (!resources.issues().isEmpty()) throw new ApiException(HttpStatus.CONFLICT, "PLANNING_LIMITS",
+                    "Утверждение недоступно. " + String.join(" ", resources.issues().values()), resources.issues());
+            plan.setPlanningCheck(checkPlanningParameters(plan, lines));
             if (plan.getTargetRevenue() != null && plannedRevenue(lines).compareTo(plan.getTargetRevenue()) < 0
                     && input.reviewComment() == null) {
                 throw fieldError("reviewComment", "Обоснуйте утверждение плана с выручкой ниже цели");
@@ -461,8 +469,7 @@ public class PlanService {
             notes.add(gap.signum() > 0 ? "Выручка ниже цели на " + gap.toPlainString() + " BYN." : "Цель по выручке достигнута.");
         }
         if (plan.getMaxDiscountPercent() != null) notes.add("Предельная скидка соблюдена.");
-        if (plan.getBudgetLimit() != null) notes.add("Проверка лимита затрат требует данных о себестоимости.");
-        notes.add("Проверка ресурсов требует данных об остатках.");
+        notes.addAll(internalData.check(plan, lines).notes());
         return String.join("\n", notes);
     }
 

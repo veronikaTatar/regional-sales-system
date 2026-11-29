@@ -1,3 +1,4 @@
+import { InternalDataPage } from './pages/InternalDataPage'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './features/auth/AuthContext'
 import { Loading } from './components/Loading'
@@ -34,7 +35,7 @@ export function App() {
   const analyst = user?.role === 'ANALYST'
   const content: Record<string,React.ReactNode> = {
     '/': <Dashboard/>, '/profile': <ProfilePage/>, '/products': <ProductsPage/>, '/regions': <RegionsPage/>,
-    '/shipments': <ShipmentsPage/>, '/administration': <AdministrationPage/>,
+    '/internal-data': <InternalDataPage/>, '/shipments': <ShipmentsPage/>, '/administration': <AdministrationPage/>,
     '/plans': <PlansPage/>, '/approvals': <PlansPage mode="review"/>, '/purchasing-power': <AnalystTasksPage/>,
     '/statistics': <StatisticsPage/>, '/analytics': analyst ? <SalesAnalysisPage/> : <AnalyticsPage/>,
     '/recommendations': analyst ? <Navigate to="/purchasing-power?tab=recommendations" replace/> : <AnalyticsPage history/>,
