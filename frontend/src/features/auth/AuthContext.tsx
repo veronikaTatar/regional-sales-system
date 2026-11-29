@@ -11,6 +11,7 @@ interface AuthState {
   updateCurrentUser: (account: User) => void
   login: (login: string, password: string) => Promise<void>
   register: (data: RegisterRequest) => Promise<void>
+  changePassword: (data: { currentPassword: string | null; newPassword: string; confirmPassword: string }) => Promise<void>
   logout: () => Promise<void>
 }
 const AuthContext = createContext<AuthState | null>(null)
@@ -41,6 +42,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const account = await api<User & { accessToken: string }>('/auth/register', { method: 'POST', body: JSON.stringify(data) })
     setAccessToken(account.accessToken); resetCsrf(); setUser(account); setStartupError(null)
   }
+  const changePassword = async (data: { currentPassword: string | null; newPassword: string; confirmPassword: string }) => {
+    const account = await api<User & { accessToken: string }>('/auth/password', { method: 'POST', body: JSON.stringify(data) })
+    setAccessToken(account.accessToken); resetCsrf(); setUser(account)
+  }
   const logout = async () => {
     await api<void>('/auth/logout', { method: 'POST' })
     clearAuthMemory(); setUser(null)
@@ -48,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateCurrentUser = (account: User) => {
     setUser(current => current?.id === account.id ? account : current)
   }
-  return <AuthContext.Provider value={{ user, loading, startupError, refresh, updateCurrentUser, login, register, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, startupError, refresh, updateCurrentUser, login, register, changePassword, logout }}>{children}</AuthContext.Provider>
 }
 export function useAuth() {
   const value = useContext(AuthContext)

@@ -3,6 +3,7 @@ package by.regsales.auth;
 import by.regsales.common.ApiException;
 import by.regsales.domain.AppUser;
 import by.regsales.domain.RoleCode;
+import by.regsales.security.AppPrincipal;
 import by.regsales.repository.AppUserRepository;
 import by.regsales.repository.RoleRepository;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,31 @@ public class AuthService {
     @Transactional
     public AppUser register(AuthDtos.RegisterRequest request) {
         return createLocalAccount(request.login(), request.email(), request.fullName(), request.password(), RoleCode.MANAGER);
+    }
+
+    @Transactional
+    public AppUser changePassword(AppPrincipal principal, AuthDtos.ChangePasswordRequest request) {
+        roles.lockByCode(RoleCode.ADMIN).orElseThrow();
+        var user = users.findById(principal.getId()).filter(account -> account.isActive()
+                && account.getSessionVersion() == principal.getSessionVersion()).orElseThrow(() ->
+                new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Войдите в систему"));
+        if (user.getPasswordHash() != null && (request.currentPassword() == null
+                || request.currentPassword().getBytes(StandardCharsets.UTF_8).length > 72
+                || !passwords.matches(request.currentPassword(), user.getPasswordHash()))) {
+            throw fieldError("INVALID_CURRENT_PASSWORD", "currentPassword", "Текущий пароль указан неверно");
+        }
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw fieldError("PASSWORD_MISMATCH", "confirmPassword", "Пароли не совпадают");
+        }
+        if (request.newPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw fieldError("VALIDATION_ERROR", "newPassword", "Пароль должен занимать не более 72 байт UTF-8");
+        }
+        if (user.getPasswordHash() != null && passwords.matches(request.newPassword(), user.getPasswordHash())) {
+            throw fieldError("PASSWORD_UNCHANGED", "newPassword", "Новый пароль должен отличаться от текущего");
+        }
+        user.setPasswordHash(passwords.encode(request.newPassword()));
+        user.setSessionVersion(user.getSessionVersion() + 1);
+        return users.saveAndFlush(user);
     }
 
     AppUser createLocalAccount(String login, String email, String fullName, String password, RoleCode role) {

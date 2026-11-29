@@ -42,6 +42,13 @@ public class AuthController {
     @GetMapping("/me") public UserView me(@AuthenticationPrincipal AppPrincipal principal) {
         return UserView.from(service.current(principal.getId()));
     }
+    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="bearerAuth")
+    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="csrf")
+    @PostMapping("/password") public AuthResponse password(@AuthenticationPrincipal AppPrincipal principal,
+            @Valid @RequestBody ChangePasswordRequest body, HttpServletResponse response) {
+        var user = service.changePassword(principal, body);
+        return issued(tokens.start(user.getId()), response);
+    }
     @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="csrf")
     @PostMapping("/refresh") public AuthResponse refresh(@CookieValue(name=TokenCookies.NAME,required=false) String refresh,HttpServletResponse response) {
         try { return issued(tokens.refresh(refresh),response); }

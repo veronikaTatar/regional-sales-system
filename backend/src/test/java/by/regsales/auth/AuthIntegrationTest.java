@@ -39,6 +39,29 @@ class AuthIntegrationTest {
     MvcResult register(String login) throws Exception {return mvc.perform(post("/api/auth/register").with(realCsrf()).contentType("application/json").content(registration(login))).andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("MANAGER")).andReturn();}
     String access(MvcResult r) throws Exception { return json.readTree(r.getResponse().getContentAsByteArray()).get("accessToken").asText(); }
     Cookie refresh(MvcResult r) { return r.getResponse().getCookie(TokenCookies.NAME); }
+    @Test void passwordChangeWorksForEveryRoleAndReplacesJwtGrant() throws Exception {
+        for (var role : RoleCode.values()) {
+            var name=login(); var first=register(name); var oldToken=access(first);
+            var account=users.findByLogin(name).orElseThrow();
+            account.setRole(roles.findByCode(role).orElseThrow()); users.saveAndFlush(account);
+            var wrong="{\"currentPassword\":\"wrong-password\",\"newPassword\":\"NewPassword123!\",\"confirmPassword\":\"NewPassword123!\"}";
+            mvc.perform(post("/api/auth/password").header("Authorization","Bearer "+oldToken).with(realCsrf())
+                    .contentType("application/json").content(wrong)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.currentPassword").exists());
+            var valid=wrong.replace("wrong-password","Password123!");
+            var changed=mvc.perform(post("/api/auth/password").header("Authorization","Bearer "+oldToken).with(realCsrf())
+                    .contentType("application/json").content(valid)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.hasPassword").value(true)).andReturn();
+            mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+oldToken)).andExpect(status().isUnauthorized());
+            mvc.perform(post("/api/auth/refresh").cookie(refresh(first)).with(realCsrf())).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+access(changed))).andExpect(status().isOk());
+            mvc.perform(post("/api/auth/refresh").cookie(refresh(changed)).with(realCsrf())).andExpect(status().isOk());
+            mvc.perform(post("/api/auth/login").with(realCsrf()).contentType("application/json")
+                    .content("{\"login\":\""+name+"\",\"password\":\"Password123!\"}")).andExpect(status().isUnauthorized());
+            mvc.perform(post("/api/auth/login").with(realCsrf()).contentType("application/json")
+                    .content("{\"login\":\""+name+"\",\"password\":\"NewPassword123!\"}")).andExpect(status().isOk());
+        }
+    }
     @Test void publicEndpointsAndAnonymousAccess() throws Exception {
         var result=mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty()).andReturn();
         assertThat(result.getRequest().getSession(false)).isNull();

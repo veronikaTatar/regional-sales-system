@@ -15,7 +15,11 @@ public final class AuthDtos {
         @NotBlank @Size(min = 2, max = 150, message = NAME_MESSAGE) String fullName,
         @NotBlank @Size(min = 8, max = 72, message = PASSWORD_MESSAGE) String password) {}
     public record LoginRequest(@NotBlank @Size(max=60) String login, @NotBlank @Size(max=72) String password) {}
-    public record UserView(Long id,String login,String email,String fullName,RoleCode role,String roleName,boolean active) {
-        public static UserView from(AppUser u) { return new UserView(u.getId(),u.getLogin(),u.getEmail(),u.getFullName(),u.getRole().getCode(),u.getRole().getName(),u.isActive()); }
+    public record ChangePasswordRequest(
+        @Size(max = 72) String currentPassword,
+        @NotBlank @Size(min = 8, max = 72, message = PASSWORD_MESSAGE) String newPassword,
+        @NotBlank @Size(max = 72) String confirmPassword) {}
+    public record UserView(Long id,String login,String email,String fullName,RoleCode role,String roleName,boolean active,boolean hasPassword) {
+        public static UserView from(AppUser u) { return new UserView(u.getId(),u.getLogin(),u.getEmail(),u.getFullName(),u.getRole().getCode(),u.getRole().getName(),u.isActive(),u.getPasswordHash()!=null); }
     }
 }

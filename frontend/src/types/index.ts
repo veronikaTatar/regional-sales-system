@@ -6,6 +6,7 @@ export interface User {
   fullName: string
   role: Role
   roleName: string
+  hasPassword?: boolean
 }
 export interface RegisterRequest { login: string; email: string; fullName: string; password: string }
 export interface Region { id: number; code: string; name: string; active: boolean }
