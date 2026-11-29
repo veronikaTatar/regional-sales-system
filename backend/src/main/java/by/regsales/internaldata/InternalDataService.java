@@ -147,8 +147,7 @@ public class InternalDataService {
         } else notes.add("Плановые затраты не рассчитаны полностью: отсутствует себестоимость отдельных товаров.");
         if (date == null) issues.put("stocks", "Складские остатки не загружены. Администратору нужно импортировать срез остатков.");
         else {
-            notes.add("Проверка ресурсов по срезу на начало дня " + DATE.format(date) + ": свободно = остаток − резерв, суммарно по складам.");
-            if (issues.keySet().stream().noneMatch(k -> k.startsWith("stock."))) notes.add("Товарных ресурсов по загруженному срезу достаточно.");
+            if (issues.keySet().stream().noneMatch(k -> k.startsWith("stock."))) notes.add("Товаров достаточно по срезу на " + DATE.format(date) + ".");
         }
         notes.addAll(issues.values().stream().limit(30).toList());
         if (issues.size() > 30) notes.add("Ещё замечаний: " + (issues.size() - 30) + ". Проверьте остальные позиции плана.");

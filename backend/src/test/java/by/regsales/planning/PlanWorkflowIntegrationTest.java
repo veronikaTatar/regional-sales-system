@@ -582,7 +582,7 @@ class PlanWorkflowIntegrationTest {
         write(post(path + "/review"), head, approval).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
         mvc.perform(get(path).with(head)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.planningCheck", containsString("Лимит затрат соблюдён")))
-                .andExpect(jsonPath("$.planningCheck", containsString("Товарных ресурсов по загруженному срезу достаточно")))
+                .andExpect(jsonPath("$.planningCheck", containsString("Товаров достаточно по срезу на 01.01.2026.")))
                 .andExpect(jsonPath("$.planningCheck", containsString("100.00 BYN")));
     }
 
