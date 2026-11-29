@@ -143,7 +143,7 @@ function ShipmentSummaryView({ summary, options, params, regional }: {
         return { label: row.name, value: Number(revenue), display: formatCents(revenue), to: journalLink({ regionId: String(row.id) }) }
       })}/>}
     </div>
-    {listing.length > 0 && <section className="panel catalog-panel analysis-section" aria-label="Отгрузки по товарам">
+    {regional && listing.length > 0 && <section className="panel catalog-panel analysis-section" aria-label="Отгрузки по товарам">
       <div className="plan-section-top"><h2>Отгрузки по товарам</h2></div>
       <div className="table-scroll">
         <table className="product-table plan-list-table">
