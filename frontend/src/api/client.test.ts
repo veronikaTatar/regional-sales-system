@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, apiBlob, ApiError, resetCsrf } from './client'
+import { api, apiBlob, ApiError, clearAuthMemory, setAccessToken } from './client'
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status,headers:{'Content-Type':'application/json'}})
-beforeEach(resetCsrf)
+beforeEach(clearAuthMemory)
 afterEach(()=>vi.unstubAllGlobals())
-describe('session API client',()=>{
+describe('JWT API client',()=>{
   it('refreshes a stale CSRF token and replays a rejected mutation exactly once',async()=>{
     let csrfReads=0
     const tokens:string[]=[]
@@ -57,4 +57,35 @@ describe('session API client',()=>{
     expect(download.size).toBe(bytes.byteLength)
     expect(fetch).toHaveBeenCalledTimes(1)
   })
+})
+
+it('keeps the access token in memory and sends it as Bearer', async () => {
+  setAccessToken('memory-token')
+  const fetch = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => {
+    expect(new Headers(options?.headers).get('Authorization')).toBe('Bearer memory-token')
+    return json({ ok: true })
+  })
+  vi.stubGlobal('fetch', fetch)
+  expect(await api('/auth/me')).toEqual({ ok: true })
+})
+it('coalesces concurrent 401 responses into one refresh then retries with the new token', async () => {
+  setAccessToken('expired')
+  let refreshes = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, options?: RequestInit) => {
+    if (url === '/api/auth/csrf') return json({ token: 'csrf', headerName: 'X-CSRF-TOKEN' })
+    if (url === '/api/auth/refresh') { refreshes++; await new Promise(resolve => setTimeout(resolve, 10)); return json({ accessToken: 'fresh' }) }
+    return new Headers(options?.headers).get('Authorization') === 'Bearer fresh' ? json({ ok: true }) : json({ code: 'INVALID_ACCESS' }, 401)
+  }))
+  expect(await Promise.all([api('/first'), api('/second')])).toEqual([{ ok: true }, { ok: true }])
+  expect(refreshes).toBe(1)
+})
+it('ends authentication only after refresh is rejected and does not loop', async () => {
+  setAccessToken('expired')
+  const expired = vi.fn()
+  window.addEventListener('session-expired', expired)
+  vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL) => url === '/api/auth/csrf'
+    ? json({ token: 'csrf', headerName: 'X-CSRF-TOKEN' }) : json({ code: 'UNAUTHORIZED' }, 401)))
+  await expect(api('/auth/me')).rejects.toMatchObject({ status: 401 })
+  expect(expired).toHaveBeenCalledTimes(1)
+  window.removeEventListener('session-expired', expired)
 })

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.mock.web.MockHttpSession;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -65,25 +65,25 @@ class UserAdministrationIntegrationTest {
         var assignmentPath = "/api/users/" + manager.id() + "/region-assignments";
 
         mvc.perform(get("/api/users")).andExpect(status().isUnauthorized());
-        mvc.perform(get(assignmentPath).session(manager.session())).andExpect(status().isForbidden());
-        write(post("/api/users").session(manager.session()), newAccount(uniqueLogin(), RoleCode.ADMIN))
+        mvc.perform(get(assignmentPath).header("Authorization", "Bearer " + manager.token())).andExpect(status().isForbidden());
+        write(post("/api/users").header("Authorization", "Bearer " + manager.token()), newAccount(uniqueLogin(), RoleCode.ADMIN))
                 .andExpect(status().isForbidden());
-        write(patch("/api/users/" + manager.id()).session(manager.session()), Map.of("role", "ADMIN"))
+        write(patch("/api/users/" + manager.id()).header("Authorization", "Bearer " + manager.token()), Map.of("role", "ADMIN"))
                 .andExpect(status().isForbidden());
-        write(post(assignmentPath).session(manager.session()), Map.of())
+        write(post(assignmentPath).header("Authorization", "Bearer " + manager.token()), Map.of())
                 .andExpect(status().isForbidden());
-        mvc.perform(delete(assignmentPath + "/1").session(manager.session()).with(csrf()))
+        mvc.perform(delete(assignmentPath + "/1").header("Authorization", "Bearer " + manager.token()).with(csrf()))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/api/users").session(admin.session()).contentType("application/json")
+        mvc.perform(post("/api/users").header("Authorization", "Bearer " + admin.token()).contentType("application/json")
                         .content(json.writeValueAsString(newAccount(uniqueLogin(), RoleCode.ANALYST))))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
     }
 
     @Test
-    void administratorCreatesAndEditsAnAccountWithoutChangingTheirOwnSession() throws Exception {
+    void administratorCreatesAndEditsAnAccountWithoutRevokingTheirOwnTokens() throws Exception {
         var admin = signInAs(RoleCode.ADMIN);
         var login = uniqueLogin();
-        var created = write(post("/api/users").session(admin.session()), newAccount(login.toUpperCase(Locale.ROOT), RoleCode.MANAGER))
+        var created = write(post("/api/users").header("Authorization", "Bearer " + admin.token()), newAccount(login.toUpperCase(Locale.ROOT), RoleCode.MANAGER))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.login").value(login))
                 .andExpect(jsonPath("$.email").value(login + "@example.com"))
                 .andExpect(jsonPath("$.active").value(true)).andExpect(jsonPath("$.passwordHash").doesNotExist())
@@ -91,22 +91,22 @@ class UserAdministrationIntegrationTest {
         long id = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
         var path = "/api/users/" + id;
         assertThat(encoder.matches(PASSWORD, users.findById(id).orElseThrow().getPasswordHash())).isTrue();
-        mvc.perform(get("/api/auth/me").session(admin.session())).andExpect(jsonPath("$.id").value(admin.id()));
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + admin.token())).andExpect(jsonPath("$.id").value(admin.id()));
         var employeeSession = login(login, PASSWORD);
 
-        write(post("/api/users").session(admin.session()), newAccount(login, RoleCode.MANAGER))
+        write(post("/api/users").header("Authorization", "Bearer " + admin.token()), newAccount(login, RoleCode.MANAGER))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.fieldErrors.login").exists())
                 .andExpect(jsonPath("$.fieldErrors.email").exists());
-        write(patch(path).session(admin.session()), Map.of("login", admin.login()))
+        write(patch(path).header("Authorization", "Bearer " + admin.token()), Map.of("login", admin.login()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.fieldErrors.login").exists());
 
         var newLogin = uniqueLogin();
-        write(patch(path).session(admin.session()), Map.of(
+        write(patch(path).header("Authorization", "Bearer " + admin.token()), Map.of(
                 "login", newLogin, "fullName", "  Елена Петрова  ", "email", "UPDATED_" + login + "@example.com",
                 "role", "ANALYST"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.fullName").value("Елена Петрова"))
                 .andExpect(jsonPath("$.role").value("ANALYST"));
-        mvc.perform(get("/api/auth/me").session(employeeSession))
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + employeeSession))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.login").value(newLogin))
                 .andExpect(jsonPath("$.email").value("updated_" + login + "@example.com"))
                 .andExpect(jsonPath("$.role").value("ANALYST"));
@@ -121,26 +121,26 @@ class UserAdministrationIntegrationTest {
         var employee = signInAs(RoleCode.MANAGER);
         var path = "/api/users/" + employee.id();
 
-        write(patch(path).session(admin.session()), Map.of("password", "я".repeat(40), "active", false, "fullName", "Не сохранится"))
+        write(patch(path).header("Authorization", "Bearer " + admin.token()), Map.of("password", "я".repeat(40), "active", false, "fullName", "Не сохранится"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
         assertThat(users.findById(employee.id()).orElseThrow().isActive()).isTrue();
         assertThat(users.findById(employee.id()).orElseThrow().getFullName()).isEqualTo("Тестовый сотрудник");
 
-        write(patch(path).session(admin.session()), Map.of("active", false)).andExpect(status().isOk());
+        write(patch(path).header("Authorization", "Bearer " + admin.token()), Map.of("active", false)).andExpect(status().isOk());
         write(post("/api/auth/login"), Map.of("login", employee.login(), "password", PASSWORD))
                 .andExpect(status().isUnauthorized());
-        write(patch(path).session(admin.session()), Map.of("active", true)).andExpect(status().isOk());
-        mvc.perform(get("/api/auth/me").session(employee.session())).andExpect(status().isUnauthorized());
+        write(patch(path).header("Authorization", "Bearer " + admin.token()), Map.of("active", true)).andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + employee.token())).andExpect(status().isUnauthorized());
         var afterReactivation = login(employee.login(), PASSWORD);
 
-        write(patch(path).session(admin.session()), Map.of("password", NEW_PASSWORD))
+        write(patch(path).header("Authorization", "Bearer " + admin.token()), Map.of("password", NEW_PASSWORD))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.passwordHash").doesNotExist());
-        mvc.perform(get("/api/auth/me").session(afterReactivation)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + afterReactivation)).andExpect(status().isUnauthorized());
         write(post("/api/auth/login"), Map.of("login", employee.login(), "password", PASSWORD))
                 .andExpect(status().isUnauthorized());
         login(employee.login(), NEW_PASSWORD);
 
-        write(patch("/api/users/" + admin.id()).session(admin.session()), Map.of("role", "MANAGER"))
+        write(patch("/api/users/" + admin.id()).header("Authorization", "Bearer " + admin.token()), Map.of("role", "MANAGER"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SELF_LOCKOUT"));
     }
 
@@ -155,45 +155,45 @@ class UserAdministrationIntegrationTest {
         var today = LocalDate.now(ZoneId.of("Europe/Minsk"));
         var path = "/api/users/" + employee.id() + "/region-assignments";
 
-        mvc.perform(get("/api/regions").session(employee.session())).andExpect(jsonPath("$.length()").value(0));
-        write(post(path).session(admin.session()), Map.of("regionId", region.getId(),
+        mvc.perform(get("/api/regions").header("Authorization", "Bearer " + employee.token())).andExpect(jsonPath("$.length()").value(0));
+        write(post(path).header("Authorization", "Bearer " + admin.token()), Map.of("regionId", region.getId(),
                         "startDate", today.toString(), "endDate", today.minusDays(1).toString()))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.endDate").exists());
-        write(post(path).session(admin.session()), Map.of("regionId", inactiveRegion.getId(), "startDate", today.toString()))
+        write(post(path).header("Authorization", "Bearer " + admin.token()), Map.of("regionId", inactiveRegion.getId(), "startDate", today.toString()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REGION_INACTIVE"));
-        var created = write(post(path).session(admin.session()), Map.of("regionId", region.getId(),
+        var created = write(post(path).header("Authorization", "Bearer " + admin.token()), Map.of("regionId", region.getId(),
                         "startDate", today.minusDays(1).toString(), "endDate", today.toString()))
                 .andExpect(status().isCreated()).andReturn();
         long id = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
-        mvc.perform(get("/api/regions").session(employee.session()))
+        mvc.perform(get("/api/regions").header("Authorization", "Bearer " + employee.token()))
                 .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(region.getId()));
 
-        write(post(path).session(admin.session()), Map.of("regionId", region.getId(), "startDate", today.toString()))
+        write(post(path).header("Authorization", "Bearer " + admin.token()), Map.of("regionId", region.getId(), "startDate", today.toString()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ASSIGNMENT_OVERLAP"));
-        write(put(path + "/" + id).session(admin.session()), Map.of("regionId", otherRegion.getId(), "startDate", today.toString()))
+        write(put(path + "/" + id).header("Authorization", "Bearer " + admin.token()), Map.of("regionId", otherRegion.getId(), "startDate", today.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.regionId").value(otherRegion.getId()));
-        mvc.perform(get("/api/regions").session(employee.session()))
+        mvc.perform(get("/api/regions").header("Authorization", "Bearer " + employee.token()))
                 .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(otherRegion.getId()));
 
         var anotherPath = "/api/users/" + anotherEmployee.id() + "/region-assignments/" + id;
-        mvc.perform(delete(anotherPath).session(admin.session()).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(delete(anotherPath).header("Authorization", "Bearer " + admin.token()).with(csrf())).andExpect(status().isNotFound());
 
-        write(patch("/api/users/" + employee.id()).session(admin.session()), Map.of("role", "ANALYST"))
+        write(patch("/api/users/" + employee.id()).header("Authorization", "Bearer " + admin.token()), Map.of("role", "ANALYST"))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/users").session(admin.session()))
+        mvc.perform(get("/api/users").header("Authorization", "Bearer " + admin.token()))
                 .andExpect(jsonPath("$[?(@.login == '" + employee.login() + "')].hasRegionAssignments", hasItem(true)));
-        mvc.perform(get(path).session(admin.session())).andExpect(jsonPath("$[0].id").value(id));
-        write(post(path).session(admin.session()), Map.of("regionId", region.getId(), "startDate", today.toString()))
+        mvc.perform(get(path).header("Authorization", "Bearer " + admin.token())).andExpect(jsonPath("$[0].id").value(id));
+        write(post(path).header("Authorization", "Bearer " + admin.token()), Map.of("regionId", region.getId(), "startDate", today.toString()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MANAGER_REQUIRED"));
-        mvc.perform(delete(path + "/" + id).session(admin.session()).with(csrf())).andExpect(status().isNoContent());
-        write(patch("/api/users/" + employee.id()).session(admin.session()), Map.of("role", "MANAGER"))
+        mvc.perform(delete(path + "/" + id).header("Authorization", "Bearer " + admin.token()).with(csrf())).andExpect(status().isNoContent());
+        write(patch("/api/users/" + employee.id()).header("Authorization", "Bearer " + admin.token()), Map.of("role", "MANAGER"))
                 .andExpect(status().isOk());
-        mvc.perform(get("/api/regions").session(employee.session())).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/regions").header("Authorization", "Bearer " + employee.token())).andExpect(jsonPath("$.length()").value(0));
     }
 
-    private record UserSession(long id, String login, MockHttpSession session) {}
+    private record UserTokens(long id, String login, String token) {}
 
-    private UserSession signInAs(RoleCode role) throws Exception {
+    private UserTokens signInAs(RoleCode role) throws Exception {
         var login = uniqueLogin();
         var user = new AppUser();
         user.setLogin(login);
@@ -202,13 +202,13 @@ class UserAdministrationIntegrationTest {
         user.setRole(roles.findByCode(role).orElseThrow());
         user.setPasswordHash(encoder.encode(PASSWORD));
         users.saveAndFlush(user);
-        return new UserSession(user.getId(), login, login(login, PASSWORD));
+        return new UserTokens(user.getId(), login, login(login, PASSWORD));
     }
 
-    private MockHttpSession login(String login, String password) throws Exception {
+    private String login(String login, String password) throws Exception {
         var result = write(post("/api/auth/login"), Map.of("login", login, "password", password))
                 .andExpect(status().isOk()).andReturn();
-        return (MockHttpSession) result.getRequest().getSession(false);
+        return json.readTree(result.getResponse().getContentAsByteArray()).get("accessToken").asText();
     }
 
     private ResultActions write(MockHttpServletRequestBuilder request, Object body) throws Exception {

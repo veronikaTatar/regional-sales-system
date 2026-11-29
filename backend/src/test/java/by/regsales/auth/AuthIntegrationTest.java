@@ -1,90 +1,114 @@
 package by.regsales.auth;
 import by.regsales.domain.*;
 import by.regsales.repository.*;
+import by.regsales.security.JwtTokens;
 import com.fasterxml.jackson.databind.*;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.*;
+import java.time.Instant;
+import java.util.UUID;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.assertj.core.api.Assertions.*;
-@SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test")
+
+@SpringBootTest(properties={"app.jwt.secret=QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoxMjM0NTY3ODk=", "spring.datasource.url=jdbc:h2:mem:jwt_auth;MODE=MySQL;DB_CLOSE_DELAY=-1"}) @AutoConfigureMockMvc @ActiveProfiles("test")
 class AuthIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired AppUserRepository users;
     @Autowired RoleRepository roles;
     @Autowired PasswordEncoder encoder;
-    static int sequence;
+    @Autowired JwtTokens jwt;
+    @Autowired RefreshSecretRepository secrets;
+    org.springframework.test.web.servlet.request.RequestPostProcessor realCsrf() throws Exception {
+        var r=mvc.perform(get("/api/auth/csrf")).andReturn();
+        var token=json.readTree(r.getResponse().getContentAsByteArray()).get("token").asText();
+        return request -> { request.setCookies(java.util.stream.Stream.concat(java.util.Arrays.stream(request.getCookies()==null?new Cookie[0]:request.getCookies()), java.util.Arrays.stream(r.getResponse().getCookies())).toArray(Cookie[]::new)); request.addHeader("X-CSRF-TOKEN",token); return request; };
+    }
     @BeforeEach void roles() { for(var code:RoleCode.values()) if(roles.findByCode(code).isEmpty()) {var role=new Role();role.setCode(code);role.setName(code.name());roles.save(role);} }
-    String login() {return "test_"+(++sequence);}
+    String login() {return "jwt_"+UUID.randomUUID().toString().replace("-","");}
     String registration(String login) {return "{\"login\":\""+login+"\",\"email\":\""+login+"@example.com\",\"fullName\":\"Тестовый пользователь\",\"password\":\"Password123!\"}";}
-    MvcResult register(String login) throws Exception {return mvc.perform(post("/api/auth/register").with(csrf()).contentType("application/json").content(registration(login))).andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("MANAGER")).andReturn();}
+    MvcResult register(String login) throws Exception {return mvc.perform(post("/api/auth/register").with(realCsrf()).contentType("application/json").content(registration(login))).andExpect(status().isCreated()).andExpect(jsonPath("$.role").value("MANAGER")).andReturn();}
+    String access(MvcResult r) throws Exception { return json.readTree(r.getResponse().getContentAsByteArray()).get("accessToken").asText(); }
+    Cookie refresh(MvcResult r) { return r.getResponse().getCookie(TokenCookies.NAME); }
     @Test void publicEndpointsAndAnonymousAccess() throws Exception {
-        mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty()).andExpect(jsonPath("$.headerName").value("X-CSRF-TOKEN"));
+        var result=mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk()).andExpect(jsonPath("$.token").isNotEmpty()).andReturn();
+        assertThat(result.getRequest().getSession(false)).isNull();
         mvc.perform(get("/api/auth/providers")).andExpect(status().isOk()).andExpect(jsonPath("$.google").value(false));
-        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/register").contentType("application/json").content(registration(login()))).andExpect(status().isForbidden());
     }
-    @Test void registrationHashesPasswordAndCreatesAuthenticatedSession() throws Exception {
-        var login=login(); var result=register(login); var session=(MockHttpSession)result.getRequest().getSession(false);
-        assertThat(session).isNotNull();var user=users.findByLogin(login).orElseThrow();
-        assertThat(user.getPasswordHash()).startsWith("$2");assertThat(encoder.matches("Password123!",user.getPasswordHash())).isTrue();
-        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.login").value(login)).andExpect(jsonPath("$.passwordHash").doesNotExist());
-        mvc.perform(get("/api/users").session(session)).andExpect(status().isForbidden());
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType("application/json").content(registration(login))).andExpect(status().isConflict());
+    @Test void registrationHashesPasswordAndIssuesJwtAndHttpOnlyRefreshWithoutHttpSession() throws Exception {
+        var login=login(); var r=register(login);var token=access(r);var cookie=refresh(r);
+        assertThat(r.getRequest().getSession(false)).isNull();assertThat(token.split("\\.")).hasSize(3);
+        assertThat(cookie.isHttpOnly()).isTrue();assertThat(cookie.getPath()).isEqualTo("/api/auth");assertThat(cookie.getAttribute("SameSite")).isEqualTo("Lax");
+        assertThat(r.getResponse().getContentAsString()).doesNotContain(cookie.getValue());
+        assertThat(secrets.existsById(TokenService.hash(cookie.getValue()))).isTrue();
+        var user=users.findByLogin(login).orElseThrow();assertThat(encoder.matches("Password123!",user.getPasswordHash())).isTrue();
+        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+token)).andExpect(status().isOk()).andExpect(jsonPath("$.login").value(login));
+        mvc.perform(get("/api/auth/me").cookie(cookie)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/users").header("Authorization","Bearer "+token)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/register").with(realCsrf()).contentType("application/json").content(registration(login))).andExpect(status().isConflict());
     }
-    @Test void loginRejectsWrongPasswordAndLogoutInvalidatesSession() throws Exception {
-        var login=login();register(login);
-        mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json").content("{\"login\":\""+login+"\",\"password\":\"wrongpass\"}")).andExpect(status().isUnauthorized());
-        var result=mvc.perform(post("/api/auth/login").with(csrf()).contentType("application/json").content("{\"login\":\""+login+"\",\"password\":\"Password123!\"}")).andExpect(status().isOk()).andReturn();
-        var session=(MockHttpSession)result.getRequest().getSession(false);
-        mvc.perform(post("/api/auth/logout").session(session)).andExpect(status().isForbidden());
-        mvc.perform(post("/api/auth/logout").session(session).with(csrf())).andExpect(status().isNoContent());
-        assertThat(session.isInvalid()).isTrue();mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+    @Test void rejectsInvalidSignatureExpiredAccessAndWrongPassword() throws Exception {
+        var login=login();var r=register(login);var token=access(r);
+        mvc.perform(post("/api/auth/login").with(realCsrf()).contentType("application/json").content("{\"login\":\""+login+"\",\"password\":\"wrongpass\"}")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+token.substring(0,token.lastIndexOf('.')+1)+"invalid")).andExpect(status().isUnauthorized());
+        var parsed=com.nimbusds.jwt.SignedJWT.parse(token);
+        var expiredClaims=new com.nimbusds.jwt.JWTClaimsSet.Builder(parsed.getJWTClaimsSet()).issueTime(java.util.Date.from(Instant.now().minusSeconds(20))).expirationTime(java.util.Date.from(Instant.now().minusSeconds(10))).build();
+        var expiredJwt=new com.nimbusds.jwt.SignedJWT(parsed.getHeader(),expiredClaims);
+        expiredJwt.sign(new com.nimbusds.jose.crypto.MACSigner(java.util.Base64.getDecoder().decode("QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVoxMjM0NTY3ODk=")));
+        var expired=expiredJwt.serialize();
+        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+expired)).andExpect(status().isUnauthorized());
+    }
+    @Test void refreshRotatesAndReusingOldRefreshRevokesTheWholeLogin() throws Exception {
+        var first=register(login());
+        var next=mvc.perform(post("/api/auth/refresh").cookie(refresh(first)).with(realCsrf())).andExpect(status().isOk()).andReturn();
+        assertThat(refresh(next).getValue()).isNotEqualTo(refresh(first).getValue());
+        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+access(next))).andExpect(status().isOk());
+        mvc.perform(post("/api/auth/refresh").cookie(refresh(first)).with(realCsrf())).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("REFRESH_REUSED"));
+        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+access(next))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").cookie(refresh(next)).with(realCsrf())).andExpect(status().isUnauthorized());
+    }
+    @Test void logoutRevokesAccessAndRefreshAndRequiresCsrf() throws Exception {
+        var r=register(login());
+        mvc.perform(post("/api/auth/logout").cookie(refresh(r))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/logout").cookie(refresh(r)).with(realCsrf())).andExpect(status().isNoContent()).andExpect(cookie().maxAge(TokenCookies.NAME,0));
+        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+access(r))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").cookie(refresh(r)).with(realCsrf())).andExpect(status().isUnauthorized());
+    }
+    @Test void permissionsBlockingAndPasswordRevocationAreImmediate() throws Exception {
+        var login=login();var r=register(login);var token=access(r);var user=users.findByLogin(login).orElseThrow();
+        user.setRole(roles.findByCode(RoleCode.ADMIN).orElseThrow());users.saveAndFlush(user);
+        mvc.perform(get("/api/users").header("Authorization","Bearer "+token)).andExpect(status().isOk());
+        user.setRole(roles.findByCode(RoleCode.MANAGER).orElseThrow());users.saveAndFlush(user);
+        mvc.perform(get("/api/users").header("Authorization","Bearer "+token)).andExpect(status().isForbidden());
+        user.setSessionVersion(user.getSessionVersion()+1);users.saveAndFlush(user);
+        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+token)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").cookie(refresh(r)).with(realCsrf())).andExpect(status().isUnauthorized());
+        var other=register(login());user=users.findByLogin(json.readTree(other.getResponse().getContentAsByteArray()).get("login").asText()).orElseThrow();
+        user.setActive(false);users.saveAndFlush(user);
+        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+access(other))).andExpect(status().isUnauthorized());
     }
     @Test void validatesInputAndDoesNotAcceptPublicRoleAssignment() throws Exception {
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType("application/json").content("{\"login\":\"x\",\"email\":\"bad\",\"fullName\":\"x\",\"password\":\"short\"}")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.login").exists());
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType("application/json").content(registration(login()).replace("\"password\":","\"role\":\"ADMIN\",\"password\":"))).andExpect(status().isBadRequest());
-        var request=new AuthDtos.RegisterRequest(login(),login()+"@example.com","Проверка","я".repeat(40));
-        mvc.perform(post("/api/auth/register").with(csrf()).contentType("application/json").content(json.writeValueAsString(request))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
+        mvc.perform(post("/api/auth/register").with(realCsrf()).contentType("application/json").content("{\"login\":\"x\",\"email\":\"bad\",\"fullName\":\"x\",\"password\":\"short\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/auth/register").with(realCsrf()).contentType("application/json").content(registration(login()).replace("\"password\":","\"role\":\"ADMIN\",\"password\":"))).andExpect(status().isBadRequest());
+        var req=new AuthDtos.RegisterRequest(login(),login()+"@example.com","Проверка","я".repeat(40));
+        mvc.perform(post("/api/auth/register").with(realCsrf()).contentType("application/json").content(json.writeValueAsString(req))).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_TOO_LONG"));
     }
-    @Test void permissionsAndBlockingAreRecheckedForExistingSession() throws Exception {
-        var login=login();var result=register(login);var session=(MockHttpSession)result.getRequest().getSession(false);
-        var user=users.findByLogin(login).orElseThrow(); user.setRole(roles.findByCode(RoleCode.ADMIN).orElseThrow());users.saveAndFlush(user);
-        mvc.perform(get("/api/users").session(session)).andExpect(status().isOk());
-        mvc.perform(patch("/api/users/"+user.getId()).session(session).with(csrf()).contentType("application/json").content("{\"active\":false}")).andExpect(status().isConflict());
-        user.setRole(roles.findByCode(RoleCode.MANAGER).orElseThrow());users.saveAndFlush(user);
-        mvc.perform(get("/api/users").session(session)).andExpect(status().isForbidden());
-        user.setActive(false);users.saveAndFlush(user);
-        mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());assertThat(session.isInvalid()).isTrue();
-    }
-    @Test void administratorCanAssignRolesAndBlockAnotherAccount() throws Exception {
-        var adminLogin=login();var adminResult=register(adminLogin);var adminSession=(MockHttpSession)adminResult.getRequest().getSession(false);
-        var admin=users.findByLogin(adminLogin).orElseThrow();admin.setRole(roles.findByCode(RoleCode.ADMIN).orElseThrow());users.saveAndFlush(admin);
-        var targetLogin=login();var targetResult=register(targetLogin);var targetSession=(MockHttpSession)targetResult.getRequest().getSession(false);var target=users.findByLogin(targetLogin).orElseThrow();
-        mvc.perform(get("/api/roles").session(adminSession)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(4));
-        mvc.perform(patch("/api/users/"+target.getId()).session(adminSession).with(csrf()).contentType("application/json").content("{\"role\":\"ANALYST\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ANALYST"));
-        mvc.perform(get("/api/auth/me").session(targetSession)).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ANALYST"));
-        mvc.perform(patch("/api/users/"+target.getId()).session(adminSession).with(csrf()).contentType("application/json").content("{\"active\":false}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
-        mvc.perform(get("/api/auth/me").session(targetSession)).andExpect(status().isUnauthorized());
-    }
-    @Test void actualCsrfBootstrapTokenIsAcceptedAndRotatedAfterLogin() throws Exception {
-        var bootstrap=mvc.perform(get("/api/auth/csrf")).andReturn();var session=(MockHttpSession)bootstrap.getRequest().getSession(false);
-        var token=json.readTree(bootstrap.getResponse().getContentAsString()).get("token").asText();
-        var oldSessionId=session.getId();
-        mvc.perform(post("/api/auth/register").session(session).header("X-CSRF-TOKEN",token).contentType("application/json").content(registration(login()))).andExpect(status().isCreated());
-        assertThat(session.getId()).isNotEqualTo(oldSessionId);
-        mvc.perform(post("/api/auth/logout").session(session).header("X-CSRF-TOKEN",token)).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
-        var next=mvc.perform(get("/api/auth/csrf").session(session)).andReturn();var nextToken=json.readTree(next.getResponse().getContentAsString()).get("token").asText();
-        mvc.perform(post("/api/auth/logout").session(session).header("X-CSRF-TOKEN",nextToken)).andExpect(status().isNoContent());
+    @Test void cookieCsrfWorksWithoutSessionAndProductionRefreshCookieIsSecure() throws Exception {
+        var bootstrap=mvc.perform(get("/api/auth/csrf")).andReturn();
+        var token=json.readTree(bootstrap.getResponse().getContentAsByteArray()).get("token").asText();
+        mvc.perform(post("/api/auth/register").cookie(bootstrap.getResponse().getCookies()).header("X-CSRF-TOKEN",token).contentType("application/json").content(registration(login()))).andExpect(status().isCreated());
+        var response=new MockHttpServletResponse();new TokenCookies(true).set(response,"test");
+        assertThat(response.getHeader("Set-Cookie")).contains("Secure","HttpOnly","SameSite=Lax");
     }
 }

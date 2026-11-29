@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { api, ApiError, resetCsrf } from '../../api/client'
+import { api, ApiError, resetCsrf, setAccessToken, clearAuthMemory } from '../../api/client'
 import type { RegisterRequest, User } from '../../types'
 
 interface AuthState {
@@ -29,21 +29,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
   useEffect(() => { void refresh() }, [refresh])
   useEffect(() => {
-    const expire = () => { setUser(null); resetCsrf() }
+    const expire = () => { setUser(null); clearAuthMemory() }
     window.addEventListener('session-expired', expire)
     return () => window.removeEventListener('session-expired', expire)
   }, [])
   const login = async (login: string, password: string) => {
-    const account = await api<User>('/auth/login', { method: 'POST', body: JSON.stringify({ login, password }) })
-    resetCsrf(); setUser(account); setStartupError(null)
+    const account = await api<User & { accessToken: string }>('/auth/login', { method: 'POST', body: JSON.stringify({ login, password }) })
+    setAccessToken(account.accessToken); resetCsrf(); setUser(account); setStartupError(null)
   }
   const register = async (data: RegisterRequest) => {
-    const account = await api<User>('/auth/register', { method: 'POST', body: JSON.stringify(data) })
-    resetCsrf(); setUser(account); setStartupError(null)
+    const account = await api<User & { accessToken: string }>('/auth/register', { method: 'POST', body: JSON.stringify(data) })
+    setAccessToken(account.accessToken); resetCsrf(); setUser(account); setStartupError(null)
   }
   const logout = async () => {
     await api<void>('/auth/logout', { method: 'POST' })
-    resetCsrf(); setUser(null)
+    clearAuthMemory(); setUser(null)
   }
   const updateCurrentUser = (account: User) => {
     setUser(current => current?.id === account.id ? account : current)

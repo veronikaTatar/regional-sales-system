@@ -2,14 +2,18 @@
 
 Базовый путь backend: `/api`. Примеры используют локальный адрес `http://localhost:8080`. Frontend обращается по относительным адресам через Vite proxy.
 
-## Сессия и CSRF
+## JWT и CSRF
 
-1. Вызвать `GET /api/auth/csrf`, сохраняя cookie сервера.
-2. Получить `{ "token": "…", "headerName": "X-CSRF-TOKEN" }`.
-3. Для каждого POST, PATCH, PUT и DELETE передать токен в указанный заголовок и cookie (`credentials: 'include'` в fetch). Для тела JSON указать `Content-Type: application/json`.
-4. После входа, регистрации и выхода запросить новый CSRF-токен.
+1. Вызвать `GET /api/auth/csrf`, сохраняя cookie; получить `{ "token": "…", "headerName": "X-CSRF-TOKEN" }`.
+2. Для POST, PATCH, PUT и DELETE передавать CSRF-токен и cookie (`credentials: 'include'`).
+3. Выполнить `/auth/login` или `/auth/register`. Ответ содержит поля профиля, `accessToken`, `expiresIn` и `tokenType: "Bearer"`. Refresh не возвращается в JSON.
+4. На защищённые маршруты передавать `Authorization: Bearer <accessToken>`.
+5. При истечении access вызвать `POST /auth/refresh` с refresh-cookie и CSRF. Получить новый access и заменённую cookie. Повторять защищённый запрос один раз.
+6. Выход — `POST /auth/logout` с cookie и CSRF, ответ 204. Выданные этому входу access-токены отзываются.
 
-Cookie `REGSALES_SESSION` имеет `HttpOnly` и `SameSite=Lax`; её значение не читается JavaScript. Период неактивности сессии — 30 минут. REST-запрос без действующей аутентификации возвращает JSON с 401, а не HTML-форму входа. Разрешение на страницу в frontend не заменяет API-проверку.
+Access JWT (HS256) живёт 15 минут, хранится только в памяти клиента. Refresh — случайный непрозрачный секрет, HttpOnly-cookie `REGSALES_REFRESH`, Path=/api/auth, SameSite=Lax. Secure включается `COOKIE_SECURE=true` для HTTPS. Предельная продолжительность входа — 7 дней, в БД хранятся SHA-256-хеши refresh и состояние отзыва. Ротация одноразовая: повтор использованного refresh возвращает `401 REFRESH_REUSED` и отзывает весь вход. Отсутствующий, отозванный или просроченный refresh — `401 INVALID_REFRESH`; неверный JWT — `401 INVALID_ACCESS`. Необходимые права и версия учётной записи проверяются на каждом запросе, устаревший токен не сохраняет прежнюю роль.
+
+API работает с `SessionCreationPolicy.STATELESS` и не читает аутентификацию из HTTP-сессии. CSRF использует отдельную cookie, а не HttpSession. Google OAuth временно использует сессию только для проверки state, после callback она уничтожается; клиент получает наш access через refresh, без передачи токенов в URL.
 
 ## Действующие операции
 
@@ -17,10 +21,11 @@ Cookie `REGSALES_SESSION` имеет `HttpOnly` и `SameSite=Lax`; её знач
 | --- | --- | --- | --- |
 | GET | `/api/auth/csrf` | Публичный | Получить CSRF-токен |
 | GET | `/api/auth/providers` | Публичный | Возможность входа Google, `{ "google": boolean }` |
-| POST | `/api/auth/register` | Публичный + CSRF | Создать менеджера и начать сессию |
+| POST | `/api/auth/register` | Публичный + CSRF | Создать менеджера и выдать токены |
 | POST | `/api/auth/login` | Публичный + CSRF | Вход по логину и паролю |
+| POST | `/api/auth/refresh` | Refresh-cookie + CSRF | Ротация refresh и новый access |
 | GET | `/api/auth/me` | Вошедший пользователь | Текущий профиль |
-| POST | `/api/auth/logout` | CSRF | Завершить сессию; 204 |
+| POST | `/api/auth/logout` | CSRF | Отозвать вход и очистить refresh-cookie; 204 |
 | GET | `/api/users` | `ADMIN` | Список пользователей |
 | POST | `/api/users` | `ADMIN` + CSRF | Создать учётную запись |
 | PATCH | `/api/users/{id}` | `ADMIN` + CSRF | Обновить данные, пароль, роль или статус |
@@ -81,7 +86,7 @@ Cookie `REGSALES_SESSION` имеет `HttpOnly` и `SameSite=Lax`; её знач
 
 ### Управление пользователями
 
-`POST /api/users` принимает `login`, `email`, `fullName`, `password` и обязательную `role` из `GET /api/roles`. Ответ 201 содержит активный профиль созданного пользователя. Администратор продолжает работать в своей сессии. `GET /api/users` добавляет к профилю `hasRegionAssignments` для просмотра сохранённых назначений.
+`POST /api/users` принимает `login`, `email`, `fullName`, `password` и обязательную `role` из `GET /api/roles`. Ответ 201 содержит активный профиль созданного пользователя. Администратор продолжает работать со своими токенами. `GET /api/users` добавляет к профилю `hasRegionAssignments` для просмотра сохранённых назначений.
 
 Пример изменения через `PATCH /api/users/12`.
 
@@ -96,7 +101,7 @@ Cookie `REGSALES_SESSION` имеет `HttpOnly` и `SameSite=Lax`; её знач
 
 Поля `login`, `email`, `fullName`, `password`, `role` и `active` можно изменять по отдельности или вместе. Пустое изменение возвращает 400, повторяющийся логин или email — 409 с ошибками соответствующих полей. Администратор может изменить собственные данные и пароль. Попытка заблокировать себя или снять свою роль возвращает 409.
 
-Смена роли и данных профиля учитывается при следующем запросе. Блокировка (`"active": false`) или новый пароль отзывают прежние сессии. Активация (`"active": true`) позволяет войти заново. Запись пользователя и связанные с ней данные сохраняются.
+Смена роли и данных профиля учитывается при следующем запросе. Блокировка (`"active": false`) или новый пароль отзывают ранее выданные токены. Активация (`"active": true`) позволяет войти заново. Запись пользователя и связанные с ней данные сохраняются.
 
 ### Назначения регионов
 
@@ -191,7 +196,7 @@ Cookie `REGSALES_SESSION` имеет `HttpOnly` и `SameSite=Lax`; её знач
 | HTTP | Значение |
 | --- | --- |
 | 400 | Неверный формат или обязательные поля |
-| 401 | Неверные учётные данные или отсутствует действующая сессия |
+| 401 | Неверные учётные данные или отсутствует действующий токен доступа |
 | 403 | Недостаточно прав (`FORBIDDEN`) либо отсутствует/неверен CSRF-токен (`CSRF_INVALID`) |
 | 404 | Запрашиваемый ресурс не существует |
 | 409 | Уникальность или конфликт состояния |

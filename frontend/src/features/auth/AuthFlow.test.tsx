@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { App } from '../../App'
 import { AuthProvider } from './AuthContext'
-import { resetCsrf } from '../../api/client'
+import { clearAuthMemory } from '../../api/client'
 import type { User } from '../../types'
 const account:User={id:1,login:'manager',fullName:'Иванов  Иван Иванович',email:'manager@example.by',role:'MANAGER',roleName:'Менеджер по продажам'}
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}})
@@ -15,12 +15,13 @@ function setup(path='/login',authenticated=false){
     const url=String(input)
     if(url==='/api/auth/csrf')return json({token:'csrf-value',headerName:'X-CSRF-TOKEN'})
     if(url==='/api/auth/providers')return json({google:false})
+    if(url==='/api/auth/refresh')return signedIn?json({accessToken:'test-access'}):json({code:'INVALID_REFRESH'},401)
     if(url==='/api/auth/me')return signedIn?json(account):json({code:'UNAUTHORIZED',message:'Войдите в систему'},401)
     if(url==='/api/auth/login'||url==='/api/auth/register'){
       const body=JSON.parse(String(options?.body))
       requests.push({path:url,body,csrf:new Headers(options?.headers).get('X-CSRF-TOKEN')})
       if(body.password==='wrong-password')return json({code:'INVALID_CREDENTIALS',message:'Неверный логин или пароль'},401)
-      signedIn=true;return json({...account,...(url.endsWith('/register')?{fullName:body.fullName,login:body.login,email:body.email}:{})})
+      signedIn=true;return json({accessToken:'test-access',...account,...(url.endsWith('/register')?{fullName:body.fullName,login:body.login,email:body.email}:{})})
     }
     if(url==='/api/auth/logout'){
       signedIn=false;requests.push({path:url,body:{},csrf:new Headers(options?.headers).get('X-CSRF-TOKEN')});return new Response(null,{status:204})
@@ -31,7 +32,7 @@ function setup(path='/login',authenticated=false){
   render(<MemoryRouter initialEntries={[path]}><AuthProvider><App/></AuthProvider></MemoryRouter>)
   return {requests,fetch}
 }
-beforeEach(resetCsrf)
+beforeEach(clearAuthMemory)
 afterEach(()=>vi.unstubAllGlobals())
 describe('authentication user journeys',()=>{
   it('signs in with a CSRF token, opens the profile and ends the server session',async()=>{
