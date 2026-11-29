@@ -1,6 +1,8 @@
 package by.regsales.shipment;
 
 import by.regsales.catalog.RegionScopeService;
+import by.regsales.analytics.AnalyticsCache;
+import com.fasterxml.jackson.core.type.TypeReference;
 import by.regsales.common.ApiException;
 import by.regsales.common.CalendarPeriod;
 import by.regsales.common.XlsxReader;
@@ -52,6 +54,7 @@ public class ShipmentService {
     private final RegionRepository regions;
     private final RegionScopeService regionScope;
     private final ProductRepository products;
+    private final AnalyticsCache cache;
 
     public Options options(AppPrincipal actor) {
         var user = account(actor);
@@ -83,6 +86,7 @@ public class ShipmentService {
                 result.getTotalElements() == 0 ? 0 : result.getNumber(), filters.size());
     }
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public Summary summary(SummaryFilters filters, AppPrincipal actor) {
         if (account(actor).getRole().getCode() != RoleCode.ANALYST) {
             throw new AccessDeniedException("Сводка доступна региональному аналитику");
@@ -90,6 +94,12 @@ public class ShipmentService {
         var from = filters.from();
         var to = filters.to();
         validateDates(from, to);
+        return cache.remember("shipment-summary", filters, new TypeReference<Summary>() {}, () -> loadSummary(filters));
+    }
+
+    private Summary loadSummary(SummaryFilters filters) {
+        var from = filters.from();
+        var to = filters.to();
         var current = summarize(filters, from, to);
         if (from == null || to == null) return new Summary(current, null);
 
@@ -134,6 +144,7 @@ public class ShipmentService {
         var shipment = shipment(manager, region, product, input.shipmentDate(), input.quantity(),
                 input.unitPrice(), input.referenceNumber());
         shipments.saveAndFlush(shipment);
+        cache.invalidateAfterCommit();
         return Entry.from(shipment);
     }
 
@@ -181,6 +192,7 @@ public class ShipmentService {
         if (!errors.isEmpty()) throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "SHIPMENT_IMPORT_CONFLICT",
                 "Проверьте отмеченные строки отгрузок", errors);
         shipments.saveAllAndFlush(added);
+        if (!added.isEmpty()) cache.invalidateAfterCommit();
         return new ImportResult(rows.size(), added.size(), unchanged, skipped);
     }
 
