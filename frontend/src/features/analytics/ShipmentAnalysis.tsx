@@ -71,7 +71,7 @@ export function ShipmentAnalysis({ region }: {
   return <section aria-label={region ? 'Отгрузки региона' : 'Анализ отгрузок'}>
     <form className="panel plan-parameters analysis-section shipment-analysis-filters" onSubmit={event => {
       event.preventDefault()
-      if (!invalidPeriod) setApplied({ ...filters, to: filters.to || region?.to || '' })
+      if (!invalidPeriod) setApplied({ ...filters })
     }}>
       <h2>{region ? 'Отгрузки региона' : 'Фильтры отгрузок'}</h2>
       <div className="shipment-analysis-fields">
@@ -88,11 +88,11 @@ export function ShipmentAnalysis({ region }: {
           </select>
         </label>
         <label className="admin-field">Дата с
-          <input type="date" value={filters.from} max={region?.to} required={Boolean(region)}
+          <input type="date" value={filters.from} required={Boolean(region)}
             onChange={event => setFilters({ ...filters, from: event.target.value })}/>
         </label>
         <label className="admin-field">Дата по
-          <input type="date" value={filters.to} max={region?.to} required={Boolean(region)}
+          <input type="date" value={filters.to} required={Boolean(region)}
             onChange={event => setFilters({ ...filters, to: event.target.value })}/>
         </label>
         <button className="button button-primary" type="submit" disabled={invalidPeriod}>Показать</button>
