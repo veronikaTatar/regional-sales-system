@@ -69,6 +69,30 @@ class AuthIntegrationTest {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/register").contentType("application/json").content(registration(login()))).andExpect(status().isForbidden());
     }
+    @Test void passwordValidationDoesNotChangeCredentialsOrRevokeValidTokens() throws Exception {
+        var name=login(); var first=register(name); var token=access(first);
+        var requests=java.util.List.of(
+                new AuthDtos.ChangePasswordRequest("Password123!", "short", "short"),
+                new AuthDtos.ChangePasswordRequest("Password123!", "NewPassword123!", "Different123!"),
+                new AuthDtos.ChangePasswordRequest("Password123!", "Password123!", "Password123!"),
+                new AuthDtos.ChangePasswordRequest("Password123!", "я".repeat(37), "я".repeat(37)));
+        var fields=java.util.List.of("newPassword", "confirmPassword", "newPassword", "newPassword");
+        for (int i=0;i<requests.size();i++) {
+            mvc.perform(post("/api/auth/password").header("Authorization","Bearer "+token).with(realCsrf())
+                    .contentType("application/json").content(json.writeValueAsBytes(requests.get(i))))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors."+fields.get(i)).exists());
+            assertThat(encoder.matches("Password123!",users.findByLogin(name).orElseThrow().getPasswordHash())).isTrue();
+            mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+token)).andExpect(status().isOk());
+        }
+        var valid=new AuthDtos.ChangePasswordRequest("Password123!", "я".repeat(36), "я".repeat(36));
+        mvc.perform(post("/api/auth/password").header("Authorization","Bearer "+token)
+                .contentType("application/json").content(json.writeValueAsBytes(valid))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/password").with(realCsrf()).contentType("application/json")
+                .content(json.writeValueAsBytes(valid))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/password").header("Authorization","Bearer "+token).with(realCsrf())
+                .contentType("application/json").content(json.writeValueAsBytes(valid))).andExpect(status().isOk());
+        assertThat(encoder.matches(valid.newPassword(),users.findByLogin(name).orElseThrow().getPasswordHash())).isTrue();
+    }
     @Test void registrationHashesPasswordAndIssuesJwtAndHttpOnlyRefreshWithoutHttpSession() throws Exception {
         var login=login(); var r=register(login);var token=access(r);var cookie=refresh(r);
         assertThat(r.getRequest().getSession(false)).isNull();assertThat(token.split("\\.")).hasSize(3);

@@ -48,6 +48,25 @@ class PurchasingPowerCalculatorTest {
                 new Indicators(3L, "BY-HM", "г. Минск", decimal("2000"), decimal("1700"), decimal("900"), 100_000)));
     }
 
+    @Test void equalIndicatorsProduceNeutralIndicesAndSharesStillSumToOneHundred() {
+        var data=statistics();
+        var same=data.regions().stream().map(row -> new Indicators(row.regionId(), row.regionCode(), row.regionName(),
+                decimal("1000"), decimal("900"), decimal("100"), 100_000)).toList();
+        var result=PurchasingPowerCalculator.calculate(new Statistics(data.source(), data.periodStart(), data.periodEnd(),
+                data.refinancingRate(), same), new Weights(decimal("40"), decimal("40"), decimal("20")));
+        assertThat(result.ranking()).allSatisfy(row -> assertThat(row.index()).isEqualByComparingTo("0.5"));
+        assertThat(result.ranking().stream().map(Score::sharePercent).reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo("100.00");
+    }
+
+    @Test void emptyStatisticsReturnAnExplicitErrorInsteadOfAnEmptySuccessfulCalculation() {
+        var data=statistics();
+        assertThatThrownBy(() -> PurchasingPowerCalculator.calculate(new Statistics(data.source(), data.periodStart(),
+                data.periodEnd(), data.refinancingRate(), List.of()),
+                new Weights(decimal("40"), decimal("40"), decimal("20"))))
+                .isInstanceOf(ApiException.class).hasMessage("За период нет показателей");
+    }
+
     private static BigDecimal decimal(String value) {
         return new BigDecimal(value);
     }
