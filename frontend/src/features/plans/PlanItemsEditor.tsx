@@ -5,6 +5,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { formatCents, formatPlanMoney, lineCents, normalizeDecimal, normalizeMoney } from './planFormat'
 import { useResource } from '../../hooks/useResource'
+import { stockQuantityCheck } from './stockQuantityCheck'
 import { PlanStockAvailability } from './PlanStockAvailability'
 import type { PlanDetail, PlanItem, PlanStockSnapshot, PlanSummary } from './types'
 
@@ -125,6 +126,7 @@ export function PlanItemsEditor({ detail, onSaved, onReload }: {
                 const offer = offerById.get(row.productId)
                 const suggestedPrice = offer?.suggestedUnitPrice
                 const amount = values[index].amount
+                const stockCheck = stockQuantityCheck(stock.error ? null : stock.data, row.productId, row.plannedQuantity, row.unit)
                 return (
                   <tr key={row.productId}>
                     <td className="product-name">
@@ -137,7 +139,11 @@ export function PlanItemsEditor({ detail, onSaved, onReload }: {
                     <td>
                       <input className="plan-value-input" inputMode="decimal" maxLength={15} aria-label={'Количество ' + row.sku}
                         value={row.plannedQuantity} onChange={event => editRow(row.productId, 'plannedQuantity', event.target.value)}
-                        disabled={!!busy} aria-invalid={!!fields[prefix + '.plannedQuantity']}/>
+                        disabled={!!busy} aria-invalid={!!fields[prefix + '.plannedQuantity'] || stockCheck?.shortage === true}
+                        aria-describedby={'stock-quantity-' + row.productId}/>
+                      <small id={'stock-quantity-' + row.productId} className={stockCheck?.shortage ? 'field-error' : 'cell-secondary'} aria-live="polite">
+                        {stock.error ? 'Не удалось обновить остатки. Проверка количества недоступна.' : stockCheck?.message ?? (stock.loading ? 'Проверяем остатки…' : 'Нет данных для проверки остатков.')}
+                      </small>
                       {fields[prefix + '.plannedQuantity'] && <small className="field-error">{fields[prefix + '.plannedQuantity']}</small>}
                     </td>
                     <td>
