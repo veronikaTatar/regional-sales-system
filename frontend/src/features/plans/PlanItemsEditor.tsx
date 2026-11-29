@@ -1,8 +1,9 @@
+import { PlanRevenueSummary } from './PlanRevenueSummary'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
-import { formatCents, formatGoalProgress, formatPlanMoney, lineCents, normalizeDecimal, normalizeMoney } from './planFormat'
+import { formatCents, formatPlanMoney, lineCents, normalizeDecimal, normalizeMoney } from './planFormat'
 import type { PlanDetail, PlanItem, PlanSummary } from './types'
 
 type DraftRow = Pick<PlanItem, 'productId' | 'sku' | 'name' | 'unit' | 'plannedQuantity' | 'plannedUnitPrice'>
@@ -169,10 +170,7 @@ export function PlanItemsEditor({ detail, onSaved, onReload }: {
       )}
       {rows.length === 0 && <p className="plan-empty-inline">Добавьте товары, которые войдут в региональный план.</p>}
       <footer className="plan-items-footer">
-        <div aria-live="polite" className="plan-items-total">
-          <strong>Итого {total === null ? '—' : formatCents(total) + ' BYN'}</strong>
-          <span>От цели {total === null ? '—' : formatGoalProgress(total, detail.plan.targetRevenue)}</span>
-        </div>
+        <PlanRevenueSummary revenue={total} target={detail.plan.targetRevenue}/>
         <div className="product-page-actions">
           <button type="submit" className="button button-secondary" disabled={!!busy || stale}>Сохранить позиции</button>
           <button type="submit" value="review" className="button button-primary" disabled={!!busy || stale}>

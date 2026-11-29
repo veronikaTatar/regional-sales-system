@@ -1,3 +1,4 @@
+import { PlanRevenueSummary } from '../features/plans/PlanRevenueSummary'
 import { useState } from 'react'
 import { ArrowLeft, Check, Pencil, Undo2 } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -47,7 +48,6 @@ export function PlanDetailPage() {
     ? requestedTab : detail.canAnalyze || detail.recommendation ? 'analysis' : 'task'
   const showTask = !analyst || tab === 'task'
   const showResults = !analyst || tab === 'results'
-  const progress = formatGoalProgress(planCents(plan.plannedRevenue), plan.targetRevenue)
   const managerWaiting = user?.role === 'MANAGER' && plan.status === 'AWAITING_ANALYSIS'
   const sales = detail.salesSubmission
   const shipmentFilters = sales && new URLSearchParams({
@@ -144,8 +144,8 @@ export function PlanDetailPage() {
         <span className={'mini-status plan-status-' + plan.status.toLowerCase()}>{planStatusLabel(plan)}</span>
       </div>
       <dl>
-        <div><dt>Менеджер</dt><dd>{plan.manager?.name ?? 'Ожидает назначения'}</dd></div>
-        {analyst && <div><dt>Целевая выручка</dt><dd>{formatPlanMoney(plan.targetRevenue)}{plan.targetRevenue !== null && ' BYN'}</dd></div>}
+        <div><dt>Ответственный менеджер</dt><dd>{plan.manager?.name ?? 'Ожидает назначения'}</dd></div>
+        <div><dt>Целевая выручка</dt><dd>{formatPlanMoney(plan.targetRevenue)}{plan.targetRevenue !== null && ' BYN'}</dd></div>
         {detail.budgetLimit !== null && <div><dt>Лимит затрат</dt><dd>{formatPlanMoney(detail.budgetLimit)} BYN</dd></div>}
         {detail.maxDiscountPercent !== null && (
           <div><dt>Максимальная скидка</dt><dd>{formatPlanQuantity(detail.maxDiscountPercent)} %</dd></div>
@@ -154,7 +154,7 @@ export function PlanDetailPage() {
           <div><dt>Утвердил</dt><dd>{detail.approvedBy} · {approvalDate.format(new Date(detail.approvedAt))}</dd></div>
         )}
       </dl>
-      {detail.planningComment && <p className="plan-comment">{detail.planningComment}</p>}
+      {detail.planningComment && <div className="plan-review-note"><strong>Комментарий руководителя</strong><p className="plan-comment">{detail.planningComment}</p></div>}
       {detail.reviewComment && <div className={'plan-review-note ' + (plan.status === 'APPROVED' ? 'plan-reviewed' : '')}>
         <strong>{plan.status === 'APPROVED' ? 'Комментарий к утверждению'
           : plan.status === 'REJECTED' ? 'Причина отказа' : 'Замечание руководителя'}</strong>
@@ -177,14 +177,7 @@ export function PlanDetailPage() {
       {shipmentFilters && <Link to={'/shipments?' + shipmentFilters} className="text-button">Открыть историю отгрузок</Link>}
     </section>}
 
-    {showResults && <div className="plan-metrics">
-      <article className="panel plan-metric"><span>Целевая выручка</span>
-        <strong>{formatPlanMoney(plan.targetRevenue)}{plan.targetRevenue !== null ? ' BYN' : ''}</strong></article>
-      <article className="panel plan-metric"><span>{analyst && plan.status !== 'APPROVED' ? 'Выручка по проекту' : 'Плановая выручка'}</span>
-        <strong>{formatPlanMoney(plan.plannedRevenue)} BYN</strong><small>{progress} от цели</small></article>
-      <article className="panel plan-metric"><span>Факт прошлого периода</span>
-        <strong>{formatPlanMoney(detail.previous.revenue)} BYN</strong>
-        <small>{formatPeriod(detail.previous.from, detail.previous.to)}</small></article>
+    {showResults && detail.actual && <div className="plan-metrics">
       {detail.actual && <article className="panel plan-metric"><span>Факт планового периода</span>
         <strong>{formatPlanMoney(detail.actual.revenue)} BYN</strong>
         <small>{formatPeriod(detail.actual.from, detail.actual.to)}</small></article>}
@@ -258,6 +251,9 @@ export function PlanDetailPage() {
               </tbody>
             </table>
         </div>}
+        <footer className="plan-items-footer">
+          <PlanRevenueSummary revenue={planCents(plan.plannedRevenue)} target={plan.targetRevenue}/>
+        </footer>
       </>}
     </section>}
     {dialog === 'EDIT' && detail.canEditParameters && <PlanEditor detail={detail} onClose={() => setDialog(null)} onSaved={onSaved}/>}
