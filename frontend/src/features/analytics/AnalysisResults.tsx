@@ -7,8 +7,8 @@ export const publicationDate = new Intl.DateTimeFormat('ru-BY', { timeZone: 'Eur
 const signedPercent = new Intl.NumberFormat('ru-BY', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
 
 export function AnalysisSource({ source, periodStart }: { source: StatisticsSource; periodStart?: string }) {
-  return <span className="mini-status analysis-source-label">{source === 'TRAINING' ? 'Учебные данные'
-    : periodStart ? 'Белстат · ' + periodStart.slice(0, 4) : 'Белстат'}</span>
+  if (source === 'TRAINING') return null
+  return <span className="mini-status analysis-source-label">{periodStart ? 'Белстат · ' + periodStart.slice(0, 4) : 'Белстат'}</span>
 }
 
 export function AnalysisMetrics({ index, share, adjustment }: { index: number; share: number; adjustment: number }) {
