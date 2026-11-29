@@ -586,6 +586,40 @@ class PlanWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.planningCheck", containsString("100.00 BYN")));
     }
 
+    @Test void managerCanInspectLatestStockByWarehouseWhileOtherRolesCannot() throws Exception {
+        var head = as(account(RoleCode.SALES_HEAD));
+        var analyst = as(account(RoleCode.ANALYST));
+        var responsible = account(RoleCode.MANAGER);
+        var manager = as(responsible);
+        var outsider = as(account(RoleCode.MANAGER));
+        var admin = new AppPrincipal(account(RoleCode.ADMIN));
+        var region = region("BY-HM"); assign(responsible, region);
+        var product = product();
+        var parameters = parameters(region);
+        parameters.put("managerId", responsible.getId()); parameters.put("requestAnalysis", true);
+        var plan = read(write(post(PATH), head, parameters).andExpect(status().isCreated()));
+        var path = PATH + "/" + plan.get("id").asLong();
+        write(put(path + "/analysis"), analyst, Map.of("version", version(plan),
+                "weights", Map.of("salary", 40, "retail", 40, "population", 20),
+                "recommendationText", "Рекомендация для проверки остатков")).andExpect(status().isOk());
+        stocks.deleteAllInBatch();
+        mvc.perform(get(path + "/stocks").with(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockDate").isEmpty()).andExpect(jsonPath("$.stocks").isEmpty());
+        internalData.importStocks(internalWorkbook(false, new Object[][]{
+                {"01.01.2026", "Основной", product.getSku(), "12", "2"},
+                {"01.01.2026", "Магазин", product.getSku(), "5", "1"}}), admin);
+        mvc.perform(get(path + "/stocks").with(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockDate").value("2026-01-01"))
+                .andExpect(jsonPath("$.stocks.length()").value(2))
+                .andExpect(jsonPath("$.stocks[0].warehouse").value("Магазин"))
+                .andExpect(jsonPath("$.stocks[0].availableQuantity").value("4.000"))
+                .andExpect(jsonPath("$.stocks[1].availableQuantity").value("10.000"))
+                .andExpect(jsonPath("$.stocks[0].unitCost").doesNotExist());
+        mvc.perform(get(path + "/stocks").with(analyst)).andExpect(status().isForbidden());
+        mvc.perform(get(path + "/stocks").with(head)).andExpect(status().isForbidden());
+        mvc.perform(get(path + "/stocks").with(outsider)).andExpect(status().isNotFound());
+    }
+
     @Test void absentInternalDataProducesConcreteRemarksAndBlocksApprovalUntilImported() throws Exception {
         var head = as(account(RoleCode.SALES_HEAD)); var analyst = as(account(RoleCode.ANALYST));
         var responsible = account(RoleCode.MANAGER); var manager = as(responsible);

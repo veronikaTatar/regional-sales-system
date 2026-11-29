@@ -225,6 +225,15 @@
   text-overflow: ellipsis;
 }
 
+.plan-stock{margin:9px 0;color:#526977;font-size:10px;line-height:1.5}
+.plan-items-form>.plan-stock{margin:12px 20px;padding:12px;border:1px solid #dfe9e6;border-radius:7px;background:#f8fbfa}
+.plan-stock-heading{font-weight:650;color:#315c54;margin-bottom:5px}
+.plan-stock-scroll{max-width:100%;overflow-x:auto}
+.plan-stock table{width:100%;min-width:330px;font-size:10px;white-space:nowrap}
+.plan-stock th,.plan-stock td{padding:5px 8px;text-align:left;border-bottom:1px solid #e6eeeb}
+.plan-stock th{color:#667c86;background:#f4f8f6}
+.plan-stock-note{margin:6px 0;color:#758991;font-size:10px;line-height:1.5}
+
 .plan-value-input {
   width: 112px;
 }

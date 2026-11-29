@@ -178,6 +178,13 @@ public class PlanService {
                         item.getPlannedQuantity(), item.getPlannedUnitPrice())).toList()) : plan.getPlanningCheck());
     }
 
+    @Transactional(readOnly = true)
+    public InternalDataService.StockSnapshot managerStock(Long id, AppPrincipal actor) {
+        var manager = requireRole(actor, RoleCode.MANAGER);
+        requireAccess(findPlan(id, false), manager);
+        return internalData.stockSnapshot();
+    }
+
     @Transactional
     public Summary create(Input input, AppPrincipal actor) {
         var head = requireRole(actor, RoleCode.SALES_HEAD);

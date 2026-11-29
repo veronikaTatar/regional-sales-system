@@ -65,6 +65,17 @@ export interface PlanItem {
   actual: Sales | null
 }
 
+export interface PlanStockSnapshot {
+  stockDate: string | null
+  stocks: {
+    productId: number
+    warehouse: string
+    quantity: string
+    reservedQuantity: string
+    availableQuantity: string
+  }[]
+}
+
 export interface PlanDetail {
   plan: PlanSummary
   budgetLimit: string | null

@@ -43,6 +43,20 @@ public class InternalDataService {
     public record Overview(List<CostView> costs, LocalDate stockDate, List<StockView> stocks, List<ImportView> history) {}
     public record ImportResult(int rows, LocalDate stockDate) {}
     public record Check(BigDecimal totalCost, LocalDate stockDate, List<String> notes, Map<String, String> issues) {}
+    public record ProductStock(Long productId, String warehouse,
+                               @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal quantity,
+                               @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal reservedQuantity,
+                               @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal availableQuantity) {}
+    public record StockSnapshot(LocalDate stockDate, List<ProductStock> stocks) {}
+
+    public StockSnapshot stockSnapshot() {
+        var date = stocks.latestDate(LocalDate.now(MINSK)).orElse(null);
+        if (date == null) return new StockSnapshot(null, List.of());
+        var rows = stocks.findBySnapshotDateOrderByWarehouseAscProductSkuAsc(date).stream()
+                .map(s -> new ProductStock(s.getProduct().getId(), s.getWarehouse(), s.getQuantity(),
+                        s.getReservedQuantity(), s.getQuantity().subtract(s.getReservedQuantity()))).toList();
+        return new StockSnapshot(date, rows);
+    }
 
     public Overview overview(AppPrincipal actor) {
         admin(actor);

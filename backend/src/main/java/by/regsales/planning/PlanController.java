@@ -44,6 +44,13 @@ public class PlanController {
         return plans.detail(id, actor);
     }
 
+    @GetMapping("/{id}/stocks")
+    @PreAuthorize("hasRole('MANAGER')")
+    public by.regsales.internaldata.InternalDataService.StockSnapshot stocks(@PathVariable Long id,
+            @AuthenticationPrincipal AppPrincipal actor) {
+        return plans.managerStock(id, actor);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('SALES_HEAD')")
