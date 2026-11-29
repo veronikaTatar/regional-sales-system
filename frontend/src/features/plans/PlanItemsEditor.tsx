@@ -6,7 +6,6 @@ import { api, ApiError } from '../../api/client'
 import { formatCents, formatPlanMoney, lineCents, normalizeDecimal, normalizeMoney } from './planFormat'
 import { useResource } from '../../hooks/useResource'
 import { stockQuantityCheck } from './stockQuantityCheck'
-import { PlanStockAvailability } from './PlanStockAvailability'
 import type { PlanDetail, PlanItem, PlanStockSnapshot, PlanSummary } from './types'
 
 type DraftRow = Pick<PlanItem, 'productId' | 'sku' | 'name' | 'unit' | 'plannedQuantity' | 'plannedUnitPrice'>
@@ -104,8 +103,6 @@ export function PlanItemsEditor({ detail, onSaved, onReload }: {
           </button>
         </div>
       </div>
-      {productId && <PlanStockAvailability snapshot={stock.data} loading={stock.loading} error={stock.error}
-        productId={Number(productId)} unit={available.find(offer => String(offer.productId) === productId)?.unit ?? 'шт.'}/>}
       {error && <div className="alert alert-error plan-form-alert" role="alert">{error}
         {stale && <button type="button" className="text-button" onClick={() => void onReload()}>Обновить план</button>}
       </div>}
@@ -132,8 +129,6 @@ export function PlanItemsEditor({ detail, onSaved, onReload }: {
                     <td className="product-name">
                       <strong>{row.name}</strong>
                       <small className="cell-secondary">{row.sku} · {row.unit}</small>
-                      <PlanStockAvailability snapshot={stock.data} loading={stock.loading} error={stock.error}
-                        productId={row.productId} unit={row.unit}/>
                       {fields[prefix + '.productId'] && <small className="field-error">{fields[prefix + '.productId']}</small>}
                     </td>
                     <td>
