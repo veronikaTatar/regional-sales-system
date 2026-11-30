@@ -35,7 +35,7 @@ async function getCsrf(): Promise<Csrf> {
   }
   return csrf
 }
-const publicAuth = (path: string) => /^\/auth\/(login|register|refresh|logout|csrf|providers)$/.test(path)
+const publicAuth = (path: string) => /^\/auth\/(login|refresh|logout|csrf|providers)$/.test(path)
 async function refreshAccess() {
   if (!refreshFlight) {
     const currentGeneration = generation

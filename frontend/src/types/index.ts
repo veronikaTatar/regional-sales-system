@@ -8,7 +8,6 @@ export interface User {
   roleName: string
   hasPassword?: boolean
 }
-export interface RegisterRequest { login: string; email: string; fullName: string; password: string }
 export interface Region { id: number; code: string; name: string; active: boolean }
 export interface Product {
   id: number

@@ -17,11 +17,11 @@ function setup(path='/login',authenticated=false){
     if(url==='/api/auth/providers')return json({google:false})
     if(url==='/api/auth/refresh')return signedIn?json({accessToken:'test-access'}):json({code:'INVALID_REFRESH'},401)
     if(url==='/api/auth/me')return signedIn?json(account):json({code:'UNAUTHORIZED',message:'Войдите в систему'},401)
-    if(url==='/api/auth/login'||url==='/api/auth/register'){
+    if(url==='/api/auth/login'){
       const body=JSON.parse(String(options?.body))
       requests.push({path:url,body,csrf:new Headers(options?.headers).get('X-CSRF-TOKEN')})
       if(body.password==='wrong-password')return json({code:'INVALID_CREDENTIALS',message:'Неверный логин или пароль'},401)
-      signedIn=true;return json({accessToken:'test-access',...account,...(url.endsWith('/register')?{fullName:body.fullName,login:body.login,email:body.email}:{})})
+      signedIn=true;return json({accessToken:'test-access',...account})
     }
     if(url==='/api/auth/logout'){
       signedIn=false;requests.push({path:url,body:{},csrf:new Headers(options?.headers).get('X-CSRF-TOKEN')});return new Response(null,{status:204})
@@ -58,28 +58,13 @@ describe('authentication user journeys',()=>{
     expect(await screen.findByRole('alert')).toHaveTextContent('Неверный логин или пароль')
     expect(screen.getByRole('button',{name:'Войти в систему'})).toBeEnabled()
   })
-  it('rejects mismatched passwords before sending registration',async()=>{
-    const {requests}=setup('/register');const user=userEvent.setup()
-    await user.type(await screen.findByLabelText('ФИО'),'Новый Пользователь')
-    await user.type(screen.getByLabelText('Логин'),'new.manager')
-    await user.type(screen.getByLabelText('Электронная почта'),'new@example.by')
-    await user.type(screen.getByLabelText('Пароль'),'correct-password')
-    await user.type(screen.getByLabelText('Повторите пароль'),'different-password')
-    await user.click(screen.getByRole('button',{name:'Создать учётную запись'}))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Пароли не совпадают')
+  it('redirects the old registration URL to login without a signup form',async()=>{
+    const {requests}=setup('/register')
+    expect(await screen.findByRole('heading',{name:'С возвращением'})).toBeInTheDocument()
+    expect(screen.queryByText('Регистрация')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('ФИО')).not.toBeInTheDocument()
+    expect(screen.getByText('Для получения учётной записи обратитесь к администратору.')).toBeInTheDocument()
     expect(requests).toHaveLength(0)
-  })
-  it('registers a manager without offering privilege escalation',async()=>{
-    const {requests}=setup('/register');const user=userEvent.setup()
-    await user.type(await screen.findByLabelText('ФИО'),'Новый Пользователь')
-    await user.type(screen.getByLabelText('Логин'),'new.manager')
-    await user.type(screen.getByLabelText('Электронная почта'),'new@example.by')
-    await user.type(screen.getByLabelText('Пароль'),'correct-password')
-    await user.type(screen.getByLabelText('Повторите пароль'),'correct-password')
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button',{name:'Создать учётную запись'}))
-    expect(await screen.findByRole('heading',{name:'Здравствуйте, Пользователь'})).toBeInTheDocument()
-    expect(requests[0].body).toEqual({login:'new.manager',email:'new@example.by',fullName:'Новый Пользователь',password:'correct-password'})
   })
   it('blocks a direct administrator route for a manager',async()=>{
     const {fetch}=setup('/administration',true)

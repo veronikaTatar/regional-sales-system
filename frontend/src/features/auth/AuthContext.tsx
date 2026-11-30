@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, ApiError, resetCsrf, setAccessToken, clearAuthMemory } from '../../api/client'
-import type { RegisterRequest, User } from '../../types'
+import type { User } from '../../types'
 
 interface AuthState {
   user: User | null
@@ -10,7 +10,6 @@ interface AuthState {
   refresh: () => Promise<void>
   updateCurrentUser: (account: User) => void
   login: (login: string, password: string) => Promise<void>
-  register: (data: RegisterRequest) => Promise<void>
   changePassword: (data: { currentPassword: string | null; newPassword: string; confirmPassword: string }) => Promise<void>
   logout: () => Promise<void>
 }
@@ -38,10 +37,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const account = await api<User & { accessToken: string }>('/auth/login', { method: 'POST', body: JSON.stringify({ login, password }) })
     setAccessToken(account.accessToken); resetCsrf(); setUser(account); setStartupError(null)
   }
-  const register = async (data: RegisterRequest) => {
-    const account = await api<User & { accessToken: string }>('/auth/register', { method: 'POST', body: JSON.stringify(data) })
-    setAccessToken(account.accessToken); resetCsrf(); setUser(account); setStartupError(null)
-  }
   const changePassword = async (data: { currentPassword: string | null; newPassword: string; confirmPassword: string }) => {
     const account = await api<User & { accessToken: string }>('/auth/password', { method: 'POST', body: JSON.stringify(data) })
     setAccessToken(account.accessToken); resetCsrf(); setUser(account)
@@ -53,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateCurrentUser = (account: User) => {
     setUser(current => current?.id === account.id ? account : current)
   }
-  return <AuthContext.Provider value={{ user, loading, startupError, refresh, updateCurrentUser, login, register, changePassword, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, startupError, refresh, updateCurrentUser, login, changePassword, logout }}>{children}</AuthContext.Provider>
 }
 export function useAuth() {
   const value = useContext(AuthContext)

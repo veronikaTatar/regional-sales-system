@@ -25,11 +25,6 @@ public class AuthService {
     private final PasswordEncoder passwords;
 
     @Transactional
-    public AppUser register(AuthDtos.RegisterRequest request) {
-        return createLocalAccount(request.login(), request.email(), request.fullName(), request.password(), RoleCode.MANAGER);
-    }
-
-    @Transactional
     public AppUser changePassword(AppPrincipal principal, AuthDtos.ChangePasswordRequest request) {
         roles.lockByCode(RoleCode.ADMIN).orElseThrow();
         var user = users.findById(principal.getId()).filter(account -> account.isActive()

@@ -9,11 +9,6 @@ public final class AuthDtos {
     static final String NAME_MESSAGE = "ФИО должно содержать от 2 до 150 символов";
     static final String PASSWORD_MESSAGE = "Пароль должен содержать от 8 до 72 символов";
 
-    public record RegisterRequest(
-        @NotBlank @Pattern(regexp = LOGIN_PATTERN, message = LOGIN_MESSAGE) String login,
-        @NotBlank @Email(message = EMAIL_MESSAGE) @Size(max = 254) String email,
-        @NotBlank @Size(min = 2, max = 150, message = NAME_MESSAGE) String fullName,
-        @NotBlank @Size(min = 8, max = 72, message = PASSWORD_MESSAGE) String password) {}
     public record LoginRequest(@NotBlank @Size(max=60) String login, @NotBlank @Size(max=72) String password) {}
     public record ChangePasswordRequest(
         @Size(max = 72) String currentPassword,

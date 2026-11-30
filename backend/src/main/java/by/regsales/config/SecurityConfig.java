@@ -51,7 +51,8 @@ public class SecurityConfig {
             .sessionManagement(c->c.sessionCreationPolicy(org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
             .requestCache(c->c.disable())
             .authorizeHttpRequests(a->a
-                .requestMatchers("/api/auth/csrf","/api/auth/providers","/api/auth/login","/api/auth/register","/api/auth/refresh","/api/auth/logout","/actuator/health","/error","/v3/api-docs/**","/swagger-ui/**","/swagger-ui.html","/oauth2/**","/login/oauth2/**").permitAll()
+                .requestMatchers("/api/auth/register", "/api/auth/register/**").denyAll()
+                .requestMatchers("/api/auth/csrf","/api/auth/providers","/api/auth/login","/api/auth/refresh","/api/auth/logout","/actuator/health","/error","/v3/api-docs/**","/swagger-ui/**","/swagger-ui.html","/oauth2/**","/login/oauth2/**").permitAll()
                 .requestMatchers("/api/internal-data", "/api/internal-data/**").hasRole("ADMIN")
                 .requestMatchers("/api/users", "/api/users/**", "/api/roles").hasRole("ADMIN")
                 .requestMatchers("/api/products/manage", "/api/products/import", "/api/products/export",

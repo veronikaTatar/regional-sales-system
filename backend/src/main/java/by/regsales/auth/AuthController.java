@@ -24,11 +24,6 @@ public class AuthController {
     @GetMapping("/csrf") public Map<String,String> csrf(CsrfToken token) { return Map.of("token",token.getToken(),"headerName",token.getHeaderName()); }
     @GetMapping("/providers") public Map<String,Boolean> providers() { return Map.of("google",!googleId.isBlank()&&!googleSecret.isBlank()); }
     @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="csrf")
-    @PostMapping("/register") public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest body,HttpServletRequest request,HttpServletResponse response) {
-        var user=service.register(body);
-        return ResponseEntity.status(201).body(issued(tokens.start(user.getId()),response));
-    }
-    @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="csrf")
     @PostMapping("/login") public AuthResponse login(@Valid @RequestBody LoginRequest body,HttpServletRequest request,HttpServletResponse response) {
         try {
             var auth=manager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(body.login().toLowerCase(Locale.ROOT),body.password()));

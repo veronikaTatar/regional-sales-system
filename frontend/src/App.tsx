@@ -44,8 +44,8 @@ export function App() {
   }
   return (
     <Routes>
-      <Route path="/login" element={<AuthPage mode="login"/>}/>
-      <Route path="/register" element={<AuthPage mode="register"/>}/>
+      <Route path="/login" element={<AuthPage/>}/>
+      <Route path="/register" element={<Navigate to="/login" replace/>}/>
       <Route element={<RequireAuth/>}>
         <Route element={<Layout/>}>
           {pages.map(page => <Route key={page.path} path={page.path}

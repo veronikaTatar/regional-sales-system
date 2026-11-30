@@ -1,6 +1,6 @@
 package by.regsales.config;
 
-import by.regsales.auth.AuthDtos.RegisterRequest;
+import by.regsales.auth.UserAdministrationDtos.UserCreate;
 import by.regsales.domain.AppUser;
 import by.regsales.domain.RoleCode;
 import by.regsales.repository.AppUserRepository;
@@ -36,7 +36,7 @@ public class BootstrapAdmin implements ApplicationRunner {
         var role = roles.lockByCode(RoleCode.ADMIN).orElseThrow();
         if (users.existsByRoleCode(RoleCode.ADMIN)) return;
 
-        var request = new RegisterRequest(login, email, fullName.strip(), password);
+        var request = new UserCreate(login, email, fullName.strip(), password, RoleCode.ADMIN);
         if (!validator.validate(request).isEmpty() || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new IllegalStateException("Проверьте параметры BOOTSTRAP_ADMIN_LOGIN/EMAIL/PASSWORD/FULL_NAME");
         }

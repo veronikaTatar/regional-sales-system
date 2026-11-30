@@ -19,11 +19,11 @@ class GoogleAccountServiceTest {
     @InjectMocks GoogleAccountService service;
     void claims() { when(google.getSubject()).thenReturn("subject-123");when(google.getEmail()).thenReturn("person@example.com");when(google.getEmailVerified()).thenReturn(true); }
     @Test void rejectsUnverifiedEmail() {when(google.getSubject()).thenReturn("subject-123");when(google.getEmail()).thenReturn("person@example.com");when(google.getEmailVerified()).thenReturn(false);assertThatThrownBy(()->service.resolve(google)).isInstanceOf(OAuth2AuthenticationException.class);verifyNoInteractions(identities,users);}
-    @Test void refusesAutomaticLinkToLocalAccount() { claims();when(users.existsByEmail("person@example.com")).thenReturn(true);assertThatThrownBy(()->service.resolve(google)).isInstanceOf(OAuth2AuthenticationException.class);verify(users,never()).saveAndFlush(any()); }
-    @Test void createsManagerAndSavesImmutableSubject() {
-        claims();var role=new Role();role.setCode(RoleCode.MANAGER);when(roles.findByCode(RoleCode.MANAGER)).thenReturn(Optional.of(role));when(users.saveAndFlush(any())).thenAnswer(i->{AppUser user=i.getArgument(0);user.setId(10L);return user;});
-        var principal=service.resolve(google);assertThat(principal.getAuthorities()).extracting("authority").containsExactly("ROLE_MANAGER");
-        var captor=ArgumentCaptor.forClass(OAuthIdentity.class);verify(identities).saveAndFlush(captor.capture());assertThat(captor.getValue().getSubject()).isEqualTo("subject-123");assertThat(captor.getValue().getUser().getPasswordHash()).isNull();
+    @Test void rejectsUnknownGoogleAccountWithoutCreatingOrLinkingUsers() {
+        claims();
+        assertThatThrownBy(()->service.resolve(google)).isInstanceOf(OAuth2AuthenticationException.class);
+        verifyNoInteractions(users,roles);
+        verify(identities,never()).saveAndFlush(any());
     }
     @Test void returnsSameAccountForKnownSubjectAndRejectsDisabledAccount() {
         claims();var role=new Role();role.setCode(RoleCode.ANALYST);var user=new AppUser();user.setId(4L);user.setLogin("analyst");user.setRole(role);var identity=new OAuthIdentity();identity.setUser(user);when(identities.findByProviderAndSubject("google","subject-123")).thenReturn(Optional.of(identity));
