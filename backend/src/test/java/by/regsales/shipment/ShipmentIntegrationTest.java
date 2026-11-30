@@ -127,6 +127,21 @@ class ShipmentIntegrationTest {
         assertThat(shipments.count()).isOne();
     }
 
+    @Test void acceptsTodayAndPastButRejectsFutureDatesIncludingExcelImport() throws Exception {
+        var region=region("Проверка дат"); var actor=as(manager(region)); var product=product("Розетка");
+        var today=LocalDate.now(java.time.ZoneId.of("Europe/Minsk"));
+        register(actor, region, product, today.toString(), "DATE-TODAY", "1", "10.00").andExpect(status().isCreated());
+        register(actor, region, product, today.minusDays(1).toString(), "DATE-PAST", "1", "10.00").andExpect(status().isCreated());
+        register(actor, region, product, today.plusDays(1).toString(), "DATE-FUTURE", "1", "10.00")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.shipmentDate").exists());
+        var file=workbook(new Object[][]{
+                {"DATE-IMPORT-PAST", today.toString(), region.getCode(), product.getSku(), 1, 10, 10},
+                {"DATE-IMPORT-FUTURE", today.plusDays(1).toString(), region.getCode(), product.getSku(), 1, 10, 10}});
+        mvc.perform(multipart(PATH+"/import").file(file).with(actor).with(csrf()))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.fieldErrors['Строка 3']").exists());
+        assertThat(shipments.count()).isEqualTo(2);
+    }
+
     @Test void summarizesMatchingShipmentsAndThePrecedingCalendarMonthForAnalysts() throws Exception {
         var assigned = region("Минск");
         var foreign = region("Брест");

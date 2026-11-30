@@ -12,9 +12,12 @@ import java.util.List;
 
 public final class ProductDtos {
     private ProductDtos() {}
+    public static final String SKU_PATTERN = "[A-Za-zА-Яа-яЁё]+-[0-9]+";
+    public static final String SKU_MESSAGE = "Артикул: буквы, дефис и цифры, например SP-001";
 
     public record ProductInput(
             @NotBlank(message = "Укажите артикул")
+            @jakarta.validation.constraints.Pattern(regexp = SKU_PATTERN, message = SKU_MESSAGE)
             @Size(max = 50, message = "Артикул должен содержать не более 50 символов") String sku,
             @NotBlank(message = "Укажите наименование")
             @Size(max = 200, message = "Наименование должно содержать не более 200 символов") String name,

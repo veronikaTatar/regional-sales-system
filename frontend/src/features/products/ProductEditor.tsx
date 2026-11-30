@@ -39,8 +39,13 @@ export function ProductEditor({ product, categories, onClose, onSaved }: Props) 
       return
     }
 
+    const sku = String(form.get('sku')).trim()
+    if (!/^[A-Za-zА-Яа-яЁё]+-[0-9]+$/.test(sku)) {
+      setFields({ sku: 'Артикул: буквы, дефис и цифры, например SP-001' })
+      return
+    }
     const input = {
-      sku: form.get('sku'),
+      sku,
       name: form.get('name'),
       category,
       unit: form.get('unit'),
@@ -77,7 +82,7 @@ export function ProductEditor({ product, categories, onClose, onSaved }: Props) 
           </label>
           <label className="admin-field">
             Артикул
-            <input name="sku" defaultValue={product?.sku} maxLength={50} required aria-invalid={Boolean(fields.sku)}/>
+            <input title="Буквы и цифры разделяются дефисом: SP-001" placeholder="SP-001" name="sku" defaultValue={product?.sku} maxLength={50} required aria-invalid={Boolean(fields.sku)}/>
             {fields.sku && <small className="field-error">{fields.sku}</small>}
           </label>
           <label className="admin-field">

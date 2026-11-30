@@ -43,6 +43,8 @@ export function ShipmentEditor({ options, onClose, onSaved }: {
     const form = new FormData(event.currentTarget)
     const unitPrice = String(form.get('unitPrice')).trim().replace(',', '.')
     const issues: Record<string, string> = {}
+    const shipmentDate = String(form.get('shipmentDate'))
+    if (shipmentDate > belarusDate.format(new Date())) issues.shipmentDate = 'Дата отгрузки не может быть позже сегодняшней'
     if (amount === null || amount <= 0) {
       issues.quantity = 'Введите количество больше нуля с точностью до трёх знаков'
     }
@@ -80,7 +82,7 @@ export function ShipmentEditor({ options, onClose, onSaved }: {
           <label className="admin-field">
             Дата отгрузки
             <input name="shipmentDate" type="date" defaultValue={belarusDate.format(new Date())}
-              min="1000-01-01" max="9999-12-31" required aria-invalid={Boolean(fields.shipmentDate)}/>
+              title="Сегодня или раньше, по времени Беларуси" min="1000-01-01" max={belarusDate.format(new Date())} required aria-invalid={Boolean(fields.shipmentDate)}/>
             {fields.shipmentDate && <small className="field-error">{fields.shipmentDate}</small>}
           </label>
           <label className="admin-field">
@@ -89,7 +91,7 @@ export function ShipmentEditor({ options, onClose, onSaved }: {
               <input value={onlyRegion.name} readOnly aria-invalid={Boolean(fields.regionId)}/>
               <input type="hidden" name="regionId" value={onlyRegion.id}/>
             </> : (
-              <select name="regionId" defaultValue="" required aria-invalid={Boolean(fields.regionId)}>
+              <select title="Доступны закреплённые за вами регионы" name="regionId" defaultValue="" required aria-invalid={Boolean(fields.regionId)}>
                 <option value="" disabled>Выберите регион</option>
                 {options.regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}
               </select>
@@ -98,7 +100,7 @@ export function ShipmentEditor({ options, onClose, onSaved }: {
           </label>
           <label className="admin-field admin-field-wide">
             Товар
-            <select name="productId" defaultValue="" required aria-invalid={Boolean(fields.productId)}>
+            <select title="Выберите товар по артикулу и наименованию" name="productId" defaultValue="" required aria-invalid={Boolean(fields.productId)}>
               <option value="" disabled>Выберите товар</option>
               {activeProducts.map(product => <option key={product.id} value={product.id}>
                 {product.sku} — {product.name}
@@ -109,7 +111,7 @@ export function ShipmentEditor({ options, onClose, onSaved }: {
           <div className="admin-field">
             <label htmlFor={quantityId}>Количество</label>
             <div className="shipment-quantity-control">
-              <input id={quantityId} name="quantity" inputMode="decimal" maxLength={15} required
+              <input title="Количество больше нуля, до трёх знаков после запятой" id={quantityId} name="quantity" inputMode="decimal" maxLength={15} required
                 value={quantity} aria-invalid={Boolean(fields.quantity)}
                 onChange={event => changeQuantity(event.target.value)}
                 onKeyDown={event => {
@@ -133,12 +135,12 @@ export function ShipmentEditor({ options, onClose, onSaved }: {
           </div>
           <label className="admin-field">
             Цена единицы без НДС, BYN
-            <input name="unitPrice" inputMode="decimal" maxLength={15} required aria-invalid={Boolean(fields.unitPrice)}/>
+            <input title="Цена из документа с учётом скидки, без НДС. Например: 25,50" name="unitPrice" inputMode="decimal" maxLength={15} required aria-invalid={Boolean(fields.unitPrice)}/>
             {fields.unitPrice && <small className="field-error" role="alert">{fields.unitPrice}</small>}
           </label>
           <label className="admin-field admin-field-wide">
             Ключ строки документа
-            <input name="referenceNumber" maxLength={80} placeholder="OTG-2026-0001-01"
+            <input title="Необязательный уникальный ключ строки документа, например OTG-2026-0001-01" name="referenceNumber" maxLength={80} placeholder="OTG-2026-0001-01"
               aria-invalid={Boolean(fields.referenceNumber)}/>
             {fields.referenceNumber && <small className="field-error">{fields.referenceNumber}</small>}
           </label>

@@ -131,6 +131,9 @@ public class ShipmentService {
         var manager = lockManager(actor);
         regionScope.requireRegionAccess(manager, input.regionId());
         if (!validDate(input.shipmentDate())) throw fieldError("shipmentDate", "Укажите год от 1000 до 9999");
+        if (input.shipmentDate().isAfter(LocalDate.now(java.time.ZoneId.of("Europe/Minsk")))) {
+            throw fieldError("shipmentDate", "Дата отгрузки не может быть позже сегодняшней");
+        }
         if (amount(input.quantity(), input.unitPrice()).precision() > 18) {
             throw fieldError("unitPrice", "Сумма отгрузки превышает допустимое значение");
         }
@@ -169,6 +172,8 @@ public class ShipmentService {
                 errors.put(label, "Регион «" + row.regionCode() + "» отсутствует в справочнике");
             } else if (!allowed.contains(region.getId())) {
                 skipped++;
+            } else if (row.date().isAfter(LocalDate.now(java.time.ZoneId.of("Europe/Minsk")))) {
+                errors.put(label, "Дата отгрузки не может быть позже сегодняшней");
             } else {
                 var first = seen.putIfAbsent(normalizedKey(row.reference()), row.number());
                 var product = knownProducts.computeIfAbsent(normalizedKey(row.sku()), key -> products.findBySkuIgnoreCase(row.sku()));

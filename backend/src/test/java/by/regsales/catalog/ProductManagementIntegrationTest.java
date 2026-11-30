@@ -32,6 +32,7 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -96,6 +97,20 @@ class ProductManagementIntegrationTest {
                 .andExpect(jsonPath("$[0].unitPrice").value(4.45))
                 .andExpect(jsonPath("$[1].validFrom").value("2024-01-01"))
                 .andExpect(jsonPath("$[1].unitPrice").value(4.21));
+    }
+
+    @Test void requiresHyphenBetweenSkuLettersAndDigitsForFormsAndImports() throws Exception {
+        var manager=account(RoleCode.MANAGER); assignRegion(manager, null); var actor=as(manager);
+        for (var sku : List.of("SP001", "SP_001", "SP--001", "SP-", "001")) {
+            mvc.perform(write(post("/api/products").with(actor), product(sku, "Розетка", "5.45")))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.sku").exists());
+        }
+        mvc.perform(write(post("/api/products").with(actor), product("SP-001", "Розетка", "5.45")))
+                .andExpect(status().isCreated());
+        byte[] invalid=book(HEADERS, new Object[][]{
+                {"SP002", "Выключатель", "Выключатели", "шт.", null, 6.31, null, true}});
+        mvc.perform(multipart("/api/products/import").file(xlsx(invalid)).with(actor).with(csrf()))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.fieldErrors['Строка 2 · Артикул']").exists());
     }
 
     @Test
