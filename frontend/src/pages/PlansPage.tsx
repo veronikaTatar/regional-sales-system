@@ -3,6 +3,7 @@ import { ClipboardList, Plus } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Loading } from '../components/Loading'
 import { useAuth } from '../features/auth/AuthContext'
+import { PlanPrintButton } from '../features/plans/PlanPrintButton'
 import { PlanEditor } from '../features/plans/PlanEditor'
 import { PlanRemovalDialog } from '../features/plans/PlanRemovalDialog'
 import { formatPeriod, formatPlanMoney, planStatusLabel } from '../features/plans/planFormat'
@@ -67,6 +68,7 @@ export function PlansPage({ mode = 'plans', embedded = false }: { mode?: 'plans'
                   <td><span className={'mini-status plan-status-' + plan.status.toLowerCase()}>{planStatusLabel(plan)}</span></td>
                   <td><div className="plan-row-actions">
                     <Link className="text-button" to={'/plans/' + plan.id + (mode === 'analysis' ? '?tab=analysis' : '')}>{mode === 'analysis' ? 'Открыть задание' : 'Открыть'}</Link>
+                    {manage && plan.status === 'APPROVED' && <PlanPrintButton planId={plan.id}/>}
                     {manage && plan.status !== 'APPROVED' && <>
                       {plan.status !== 'CANCELLED' && plan.status !== 'REJECTED' && <button type="button" className="text-button danger-text" disabled={plans.loading}
                         onClick={() => setRemoval({ plan, action: 'cancel' })}>Отменить</button>}

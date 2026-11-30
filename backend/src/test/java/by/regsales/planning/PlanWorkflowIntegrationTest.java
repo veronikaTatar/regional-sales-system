@@ -344,10 +344,25 @@ class PlanWorkflowIntegrationTest {
             write(post(path + "/review"), head, approval).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.fieldErrors.reviewComment").exists());
         }
+        mvc.perform(get(path + "/pdf").with(head)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PLAN_STAGE"));
         var reason = "Объём ограничен подтверждённым спросом";
         var approved = read(write(post(path + "/review"), head, Map.of("version", version(ready),
                 "decision", "APPROVE", "reviewComment", reason))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED")));
+        var pdfResponse = mvc.perform(get(path + "/pdf").with(head)).andExpect(status().isOk())
+                .andExpect(content().contentType("application/pdf"))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"regional-plan-" + approved.get("id").asLong() + ".pdf\""))
+                .andReturn().getResponse();
+        try (var document = org.apache.pdfbox.Loader.loadPDF(pdfResponse.getContentAsByteArray())) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document))
+                    .contains("Утверждённый региональный план", "12,63", "10,25", reason);
+        }
+        for (var forbidden : List.of(manager, analyst, as(account(RoleCode.ADMIN)))) {
+            mvc.perform(get(path + "/pdf").with(forbidden)).andExpect(status().isForbidden());
+        }
+        mvc.perform(get(path + "/pdf")).andExpect(status().isUnauthorized());
+        mvc.perform(get(PATH + "/9223372036854775807/pdf").with(head)).andExpect(status().isNotFound());
         mvc.perform(get(path).with(manager)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.canEditItems").value(false)).andExpect(jsonPath("$.approvedAt").isNotEmpty())
                 .andExpect(jsonPath("$.actual.revenue").value("10.25"))

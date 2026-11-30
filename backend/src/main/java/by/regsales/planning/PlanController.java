@@ -21,6 +21,7 @@ import static by.regsales.planning.PlanDtos.*;
 @PreAuthorize("hasAnyRole('MANAGER', 'ANALYST', 'SALES_HEAD')")
 public class PlanController {
     private final PlanService plans;
+    private final PlanPdf pdf;
 
     @GetMapping
     public List<Summary> list(@RequestParam(defaultValue = "false") boolean attention,
@@ -42,6 +43,20 @@ public class PlanController {
     @GetMapping("/{id}")
     public Detail detail(@PathVariable Long id, @AuthenticationPrincipal AppPrincipal actor) {
         return plans.detail(id, actor);
+    }
+
+    @GetMapping(value = "/{id}/pdf", produces = org.springframework.http.MediaType.APPLICATION_PDF_VALUE)
+    @PreAuthorize("hasRole('SALES_HEAD')")
+    public org.springframework.http.ResponseEntity<byte[]> report(@PathVariable Long id,
+            @AuthenticationPrincipal AppPrincipal actor) {
+        var detail = plans.detail(id, actor);
+        if (detail.plan().status() != by.regsales.domain.PlanStatus.APPROVED) {
+            throw new by.regsales.common.ApiException(HttpStatus.CONFLICT, "PLAN_STAGE", "Печать доступна только для утверждённого плана");
+        }
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"regional-plan-" + id + ".pdf\"")
+                .header("Cache-Control", "no-store")
+                .body(pdf.render(detail));
     }
 
     @GetMapping("/{id}/stocks")

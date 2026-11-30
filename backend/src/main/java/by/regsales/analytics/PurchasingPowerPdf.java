@@ -106,7 +106,9 @@ public class PurchasingPowerPdf {
             // Preserve Cyrillic, and substitute unsupported characters (e.g. emoji) safely.
             var safe = new StringBuilder();
             for (int cp : (text == null ? "" : text).codePoints().toArray()) {
-                safe.appendCodePoint(Character.isWhitespace(cp) ? ' ' : font.hasGlyph(cp) ? cp : '?');
+                var ch = Character.isWhitespace(cp) ? " " : new String(Character.toChars(cp));
+                try { font.encode(ch); safe.append(ch); }
+                catch (IllegalArgumentException unsupported) { safe.append('?'); }
             }
             StringBuilder line = new StringBuilder();
             for (int cp : safe.toString().codePoints().toArray()) {
