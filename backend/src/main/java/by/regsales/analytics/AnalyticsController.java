@@ -27,6 +27,7 @@ import static by.regsales.analytics.AnalyticsDtos.*;
 @PreAuthorize("hasAnyRole('ANALYST', 'SALES_HEAD')")
 public class AnalyticsController {
     private final AnalyticsService analytics;
+    private final PurchasingPowerPdf pdf;
     private final BelstatStatistics belstat;
     private final BelstatSalaryClient salaryClient;
     private final BelstatTurnoverClient turnoverClient;
@@ -110,4 +111,13 @@ public class AnalyticsController {
     public PublishedCalculation published(@PathVariable Long planId) {
         return analytics.published(planId);
     }
+    @GetMapping(value = "/recommendations/{planId}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> report(@PathVariable Long planId) {
+        var report = analytics.published(planId);
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"purchasing-power-" + planId + ".pdf\"")
+                .header("Cache-Control", "no-store")
+                .body(pdf.render(report));
+    }
+
 }

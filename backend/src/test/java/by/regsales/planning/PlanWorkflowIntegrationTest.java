@@ -544,6 +544,20 @@ class PlanWorkflowIntegrationTest {
                 .andExpect(jsonPath("$[0].source").value("BELSTAT"));
         mvc.perform(get("/api/analytics/recommendations/" + plan.get("id").asLong()).with(head)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.calculation.source").value("BELSTAT"));
+        var pdfPath = "/api/analytics/recommendations/" + plan.get("id").asLong() + "/pdf";
+        for (var actor : java.util.List.of(head, analyst)) {
+            var response = mvc.perform(get(pdfPath).with(actor)).andExpect(status().isOk())
+                    .andExpect(content().contentType("application/pdf"))
+                    .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse();
+            try (var document = org.apache.pdfbox.Loader.loadPDF(response.getContentAsByteArray())) {
+                assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document))
+                        .contains("Рекомендация по годовым данным", "Белстат", region.getName());
+            }
+        }
+        mvc.perform(get(pdfPath).with(as(responsible))).andExpect(status().isForbidden());
+        mvc.perform(get(pdfPath).with(as(account(RoleCode.ADMIN)))).andExpect(status().isForbidden());
+        mvc.perform(get(pdfPath)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/analytics/recommendations/9223372036854775807/pdf").with(head)).andExpect(status().isNotFound());
     }
 
     @Test void rechecksChangedCostsAndStockBeforeApprovalAndStoresSuccessfulChecks() throws Exception {

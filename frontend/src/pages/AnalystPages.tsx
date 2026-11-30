@@ -28,11 +28,15 @@ export function AnalystTasksPage() {
 export function SalesAnalysisPage() {
   const [params] = useSearchParams()
   const legacyPlan = params.get('plan')
-  if (legacyPlan && /^\d+$/.test(legacyPlan)) return <Navigate to={'/plans/' + legacyPlan + '?tab=analysis'} replace/>
+  if (params.get('tab') !== 'purchasing-power' && legacyPlan && /^\d+$/.test(legacyPlan)) return <Navigate to={'/plans/' + legacyPlan + '?tab=analysis'} replace/>
   if (params.get('tab') === 'plan-fact') return <Navigate to="/purchasing-power?tab=plan-fact" replace/>
   return <>
-    <PageHeading title="Аналитика сбыта" subtitle="Динамика отгрузок предприятия по регионам и товарам."/>
-    <ShipmentAnalysis/>
+    <PageHeading title="Аналитика сбыта" subtitle="Динамика отгрузок и результаты расчётов покупательной способности регионов."/>
+    <WorkspaceTabs label="Аналитика сбыта" active={params.get('tab') === 'purchasing-power' ? 'purchasing-power' : 'shipments'} items={[
+      { id: 'shipments', title: 'Отгрузки', to: '/analytics' },
+      { id: 'purchasing-power', title: 'Покупательная способность', to: '/analytics?tab=purchasing-power' },
+    ]}/>
+    {params.get('tab') === 'purchasing-power' ? <AnalyticsPage embedded/> : <ShipmentAnalysis/>}
   </>
 }
 
