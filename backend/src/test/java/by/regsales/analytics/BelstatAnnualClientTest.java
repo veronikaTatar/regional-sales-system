@@ -42,5 +42,34 @@ class BelstatAnnualClientTest {
   html.append("</table>");
   assertThat(BelstatWorkbook.readOfficialHtml(html.toString(),"Численность населения").get(2025).get("BY-HM")).isEqualByComparingTo("1000500");
  }
+ @Test void ignoresNavigationDownloadsInTheUploadedMonthlySalaryArchive() throws Exception {
+  byte[] archive;
+  try(var stream=getClass().getResourceAsStream("/analytics/belstat/salary-archive-fragment.html")){archive=stream.readAllBytes();}
+  var requested=new ArrayList<URI>();
+  assertThatThrownBy(()->BelstatAnnualClient.download(new BelstatAnnualClient.Input(null,null,null,null),url->{
+   requested.add(url);assertThat(url).isEqualTo(BelstatAnnualClient.SALARY);return archive;
+  })).isInstanceOf(ApiException.class).hasMessageContaining("Не найдена годовая Excel-таблица");
+  assertThat(requested).containsExactly(BelstatAnnualClient.SALARY);
+ }
+ @Test void mergesHistoricalBooksAndKeepsTheSourceOfTheSelectedYear()throws Exception{
+  var rows=BelstatWorkbook.readOfficial(files().get(SALARY),"Средняя зарплата");
+  var older=URI.create("https://www.belstat.gov.by/upload/salary-2016-2024.xlsx");
+  var merged=BelstatAnnualClient.merge(List.of(new BelstatAnnualClient.Table(older,Map.of(2024,rows.get(2024))),new BelstatAnnualClient.Table(SALARY,Map.of(2025,rows.get(2025)))),"Средняя зарплата");
+  assertThat(merged.years().keySet()).containsExactlyInAnyOrder(2024,2025);
+  assertThat(merged.selected(2024).url()).isEqualTo(older);
+  assertThat(merged.selected(2025).url()).isEqualTo(SALARY);
+  assertThatThrownBy(()->BelstatAnnualClient.merge(List.of(new BelstatAnnualClient.Table(older,Map.of(2025,rows.get(2024))),new BelstatAnnualClient.Table(SALARY,Map.of(2025,rows.get(2025)))),"Средняя зарплата"))
+   .isInstanceOf(ApiException.class).hasMessageContaining("разные значения за 2025");
+ }
+ @Test void viewerLinksFetchTheWorkbookAndNotTheHtmlViewer()throws Exception{
+  var files=files();var input=new BelstatAnnualClient.Input(2025,"https://www.belstat.gov.by/viewer/?doclink="+SALARY+"#1",TURNOVER.toString(),POPULATION.toString());
+  var downloaded=BelstatAnnualClient.download(input,url->{assertThat(files).containsKey(url);return files.get(url);});
+  assertThat(downloaded.salary().url()).isEqualTo(SALARY);
+ }
+ @Test void reportsReadFailureInsteadOfCallingZeroReadableFilesAmbiguous(){
+  var page=html(SALARY,"Годовая зарплата по областям");
+  assertThatThrownBy(()->BelstatAnnualClient.download(new BelstatAnnualClient.Input(null,null,null,null),url->url.equals(BelstatAnnualClient.SALARY)?page:"Not a workbook".getBytes(StandardCharsets.UTF_8)))
+   .isInstanceOf(ApiException.class).hasMessageContaining("Не удалось прочитать годовую таблицу").hasMessageNotContaining("однозначно");
+ }
  static byte[] html(URI uri,String label){return ("<a href='"+uri+"'>"+label+"</a>").getBytes(StandardCharsets.UTF_8);}
 }
