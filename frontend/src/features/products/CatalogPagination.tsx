@@ -10,7 +10,7 @@ interface Props {
   pageSizeLabel?: string
   navigationLabel?: string
   onPageChange: (page: number) => void
-  onPageSizeChange: (size: number) => void
+  onPageSizeChange?: (size: number) => void
 }
 
 export function CatalogPagination({ page, pageSize, total, onPageChange, onPageSizeChange,
@@ -20,13 +20,13 @@ export function CatalogPagination({ page, pageSize, total, onPageChange, onPageS
     <div className="product-pagination">
       <p aria-live="polite">Показано {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} из {total}</p>
       <div className="product-pagination-controls">
-        <label className="product-page-size">
+        {onPageSizeChange ? <label className="product-page-size">
           На странице
           <select aria-label={pageSizeLabel} value={pageSize}
             onChange={event => onPageSizeChange(Number(event.target.value))}>
             {pageSizes.map(size => <option key={size} value={size}>{size}</option>)}
           </select>
-        </label>
+        </label> : <span>На странице: {pageSize}</span>}
         <nav className="product-page-navigation" aria-label={navigationLabel}>
           <button className="button button-secondary" type="button" aria-label="Предыдущая страница"
             disabled={page === 1} onClick={() => onPageChange(page - 1)}>

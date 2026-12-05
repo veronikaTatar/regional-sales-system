@@ -4,14 +4,17 @@ import { api } from '../api/client'
 import { Loading } from '../components/Loading'
 import { RegionAssignmentsDialog } from '../features/administration/RegionAssignmentsDialog'
 import { UserEditor } from '../features/administration/UserEditor'
+import { CatalogPagination } from '../features/products/CatalogPagination'
 import type { ManagedUser, RoleOption } from '../features/administration/types'
 import { useAuth } from '../features/auth/AuthContext'
 import { useResource } from '../hooks/useResource'
 import type { Role } from '../types'
 import { PageHeading } from './WorkspacePages'
 import '../features/administration/administration.css'
+import '../features/products/products.css'
 
 type Editor = { kind: 'create' } | { kind: 'edit' | 'assignments'; account: ManagedUser }
+const pageSize = 10
 
 export function AdministrationPage() {
   const { user, updateCurrentUser, refresh: refreshSession } = useAuth()
@@ -20,6 +23,7 @@ export function AdministrationPage() {
   const [query, setQuery] = useState('')
   const [role, setRole] = useState<Role | ''>('')
   const [status, setStatus] = useState('')
+  const [page, setPage] = useState(1)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [updating, setUpdating] = useState<number | null>(null)
   const [notice, setNotice] = useState('')
@@ -31,11 +35,15 @@ export function AdministrationPage() {
     (!status || account.active === (status === 'active')) &&
     [account.fullName, account.login, account.email].some(value => value?.toLocaleLowerCase('ru').includes(search)),
   )
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(visibleUsers.length / pageSize)))
+  if (page !== currentPage) setPage(currentPage)
+  const pageUsers = visibleUsers.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   function resetFilters() {
     setQuery('')
     setRole('')
     setStatus('')
+    setPage(1)
   }
 
   function openEditor(next: Editor) {
@@ -110,13 +118,13 @@ export function AdministrationPage() {
           <label className="search-input">
             <Search size={17}/>
             <input type="search" aria-label="Поиск пользователей" placeholder="ФИО, логин или email"
-              value={query} onChange={event => setQuery(event.target.value)}/>
+              value={query} onChange={event => { setQuery(event.target.value); setPage(1) }}/>
           </label>
-          <select aria-label="Фильтр по роли" value={role} onChange={event => setRole(event.target.value as Role | '')}>
+          <select aria-label="Фильтр по роли" value={role} onChange={event => { setRole(event.target.value as Role | ''); setPage(1) }}>
             <option value="">Все роли</option>
             {roles.data?.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}
           </select>
-          <select aria-label="Фильтр по статусу" value={status} onChange={event => setStatus(event.target.value)}>
+          <select aria-label="Фильтр по статусу" value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}>
             <option value="">Все статусы</option>
             <option value="active">Активные</option>
             <option value="blocked">Заблокированные</option>
@@ -145,7 +153,7 @@ export function AdministrationPage() {
               </tr>
             </thead>
             <tbody>
-              {visibleUsers.map(account => {
+              {pageUsers.map(account => {
                 const self = account.id === user?.id
                 return (
                   <tr key={account.id}>
@@ -185,6 +193,10 @@ export function AdministrationPage() {
             </tbody>
           </table>
         </div>
+      )}
+      {visibleUsers.length > 0 && (
+        <CatalogPagination page={currentPage} pageSize={pageSize} total={visibleUsers.length}
+          navigationLabel="Страницы пользователей" onPageChange={setPage}/>
       )}
     </section>
 
