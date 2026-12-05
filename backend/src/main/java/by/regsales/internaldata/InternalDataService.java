@@ -107,12 +107,16 @@ public class InternalDataService {
         return new ImportResult(rows.size(), date);
     }
 
+    public Map<Long, ProductCost> applicableCosts(Collection<Long> ids, LocalDate date) {
+        return ids.isEmpty() ? Map.<Long, ProductCost>of() : costs.findByProductIdInAndValidFromLessThanEqual(ids, date).stream()
+                .collect(Collectors.toMap(c -> c.getProduct().getId(), Function.identity(), (a, b) -> a.getValidFrom().isAfter(b.getValidFrom()) ? a : b));
+    }
+
     /** Read-only control against the imported stock snapshot; it does not book or reserve goods. */
     public Check check(RegionalPlan plan, List<LineInput> lines) {
         var ids = lines.stream().map(LineInput::productId).toList();
         var catalog = products.findAllById(ids).stream().collect(Collectors.toMap(Product::getId, Function.identity()));
-        var applicableCosts = ids.isEmpty() ? Map.<Long, ProductCost>of() : costs.findByProductIdInAndValidFromLessThanEqual(ids, plan.getPeriodStart()).stream()
-                .collect(Collectors.toMap(c -> c.getProduct().getId(), Function.identity(), (a, b) -> a.getValidFrom().isAfter(b.getValidFrom()) ? a : b));
+        var applicableCosts = applicableCosts(ids, plan.getPeriodStart());
         var date = stocks.latestDate(LocalDate.now(MINSK)).orElse(null);
         var balances = date == null ? List.<StockBalance>of() : stocks.findBySnapshotDateOrderByWarehouseAscProductSkuAsc(date);
         var available = new HashMap<Long, BigDecimal>();
@@ -128,7 +132,7 @@ public class InternalDataService {
             if (cost == null) {
                 completeCosts = false;
                 if (plan.getBudgetLimit() != null) issues.put("cost." + product.getId(), label + " — нет себестоимости, действующей на " + DATE.format(plan.getPeriodStart()) + ". Администратору нужно импортировать данные.");
-            } else total = total.add(line.plannedQuantity().multiply(cost.getUnitCost()).setScale(2, RoundingMode.HALF_UP));
+            } else total = total.add(by.regsales.planning.PlanEconomics.amount(line.plannedQuantity(), cost.getUnitCost()));
             if (date != null) {
                 var free = available.get(line.productId());
                 if (free == null) issues.put("stock." + product.getId(), label + " — отсутствует в срезе остатков от " + DATE.format(date) + ". Отсутствующая строка не считается нулевым остатком.");

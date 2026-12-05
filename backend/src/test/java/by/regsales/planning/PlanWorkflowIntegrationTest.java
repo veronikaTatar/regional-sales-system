@@ -117,6 +117,15 @@ class PlanWorkflowIntegrationTest {
         var weights = Map.of("salary", 40, "retail", 40, "population", 20);
         write(post(path + "/analysis/preview"), analyst, Map.of("version", version(created), "weights", weights))
                 .andExpect(status().isOk());
+        var count = calculations.count();
+        var scenarioBody = Map.of("version", version(created), "weights", weights);
+        write(post(path + "/analysis/sensitivity"), analyst, scenarioBody).andExpect(status().isOk())
+                .andExpect(jsonPath("$.scenarios.length()").value(4))
+                .andExpect(jsonPath("$.source").value("TRAINING"));
+        write(post(path + "/analysis/sensitivity"), manager, scenarioBody).andExpect(status().isForbidden());
+        write(post(path + "/analysis/sensitivity"), analyst, Map.of("version", version(created),
+                "weights", Map.of("salary",-1,"retail",81,"population",20))).andExpect(status().isBadRequest());
+        assertThat(calculations.count()).isEqualTo(count);
         mvc.perform(get(path).with(manager)).andExpect(status().isNotFound());
         var recommended = read(write(put(path + "/analysis"), analyst, Map.of("version", version(created),
                 "weights", weights, "recommendationText", "Истории отгрузок нет. Объём уточнить по заявкам покупателей."))
@@ -126,9 +135,16 @@ class PlanWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.salesSubmission.shipmentCount").value(0));
         var before = shipments.count();
         var line = Map.of("productId", product().getId(), "plannedQuantity", "10", "plannedUnitPrice", "60.00");
+        var evaluation = Map.of("version",version(recommended), "items",List.of(line));
+        write(post(path + "/economics"), manager, evaluation).andExpect(status().isOk())
+                .andExpect(jsonPath("$.positions[0].values.gross").value("590.00"));
+        write(post(path + "/economics"), analyst, evaluation).andExpect(status().isForbidden());
+        assertThat(planItems.count()).isZero();
         write(put(path + "/items"), manager, Map.of("version", version(recommended), "items", List.of(line), "submit", true))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_REVIEW"));
         var submitted = read(mvc.perform(get(path).with(head)).andExpect(status().isOk())).get("plan");
+        write(post(path + "/economics"), head, Map.of("version",version(submitted))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.scenarios[2].values.gross").value("590.00"));
         write(post(path + "/review"), head, Map.of("version", version(submitted), "decision", "APPROVE"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
         assertThat(shipments.count()).isEqualTo(before);

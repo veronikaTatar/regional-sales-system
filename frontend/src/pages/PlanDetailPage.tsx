@@ -1,3 +1,4 @@
+import { PlanEconomics } from '../features/plans/PlanEconomics'
 import { PlanRevenueSummary } from '../features/plans/PlanRevenueSummary'
 import { useState } from 'react'
 import { ArrowLeft, Check, Pencil, Undo2 } from 'lucide-react'
@@ -251,6 +252,7 @@ export function PlanDetailPage() {
               </tbody>
             </table>
         </div>}
+        {!analyst && detail.items.length > 0 && <PlanEconomics key={plan.id + '-' + plan.version} id={plan.id} version={plan.version} date={plan.periodStart}/>}
         <footer className="plan-items-footer">
           <PlanRevenueSummary revenue={planCents(plan.plannedRevenue)} target={plan.targetRevenue}/>
         </footer>

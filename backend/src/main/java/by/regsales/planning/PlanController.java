@@ -100,6 +100,20 @@ public class PlanController {
         return plans.previewAnalysis(id, input, actor);
     }
 
+    @PostMapping("/{id}/analysis/sensitivity")
+    @PreAuthorize("hasRole('ANALYST')")
+    public by.regsales.analytics.WeightSensitivity.Report sensitivity(@PathVariable Long id, @Valid @RequestBody PreviewInput input,
+                                                                       @AuthenticationPrincipal AppPrincipal actor) {
+        return plans.sensitivity(id, input, actor);
+    }
+
+    @PostMapping("/{id}/economics")
+    @PreAuthorize("hasAnyRole('SALES_HEAD','MANAGER')")
+    public PlanEconomics.Report economics(@PathVariable Long id, @Valid @RequestBody EconomicsInput input,
+                                          @AuthenticationPrincipal AppPrincipal actor) {
+        return plans.economics(id, input, actor);
+    }
+
     @PutMapping("/{id}/analysis")
     @PreAuthorize("hasRole('ANALYST')")
     public Summary publishAnalysis(@PathVariable Long id, @Valid @RequestBody PublishInput input,

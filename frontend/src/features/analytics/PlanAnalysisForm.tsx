@@ -1,3 +1,4 @@
+import { WeightSensitivity } from './WeightSensitivity'
 import { AbcAnalysis, priorities, type AbcPeriod } from './AbcAnalysis'
 import { formatPeriod } from '../plans/planFormat'
 import { useState } from 'react'
@@ -98,6 +99,8 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
           </button>
         </div>
       </form>
+      <WeightSensitivity key={values.join('/')} path={path} version={plan.version} regionId={plan.regionId}
+        disabled={!valid || stale || busy !== null} weights={{salary: Number(values[0]), retail: Number(values[1]), population: Number(values[2])}}/>
     </section>
       <AbcAnalysis region={{ id: plan.regionId, name: plan.regionName }} planStart={plan.periodStart} onInclude={report => {
         const skus = priorities(report)

@@ -6,6 +6,7 @@ import by.regsales.domain.PlanStatus;
 import by.regsales.domain.RegionalPlan;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -59,6 +60,8 @@ public final class PlanDtos {
     public record ItemsInput(@NotNull @PositiveOrZero Long version,
                              @NotNull @Size(max = 5000) List<@NotNull LineInput> items,
                              boolean submit) {}
+
+    public record EconomicsInput(@NotNull @PositiveOrZero Long version, @Size(max = 5000) List<@NotNull @Valid LineInput> items) {}
 
     public enum Decision { APPROVE, RETURN, RETURN_ANALYSIS, REJECT }
 

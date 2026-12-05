@@ -259,6 +259,13 @@ public class PlanService {
         return analytics.estimate(plan, input.weights());
     }
 
+    public by.regsales.analytics.WeightSensitivity.Report sensitivity(Long id, PreviewInput input, AppPrincipal actor) {
+        var analyst = requireRole(actor, RoleCode.ANALYST);
+        var plan = findPlan(id, false);
+        requirePendingAnalysis(plan, analyst, input.version());
+        return by.regsales.analytics.WeightSensitivity.compare(analytics.requireStatisticsFor(plan), input.weights(), plan.getMaxDiscountPercent());
+    }
+
     @Transactional
     public Summary publishAnalysis(Long id, PublishInput input, AppPrincipal actor) {
         var analyst = requireRole(actor, RoleCode.ANALYST);
@@ -449,18 +456,51 @@ public class PlanService {
         return errors;
     }
 
+    public PlanEconomics.Report economics(Long id, EconomicsInput input, AppPrincipal actor) {
+        var user = account(actor);
+        var plan = findPlan(id, false);
+        requireAccess(plan, user);
+        checkVersion(plan, input.version());
+        var saved = items.findByRegionalPlanIdOrderByProductNameAscIdAsc(id);
+        var lines = input.items();
+        if (lines == null) {
+            lines = saved.stream().map(item -> new LineInput(item.getProduct().getId(), item.getPlannedQuantity(), item.getPlannedUnitPrice())).toList();
+        } else {
+            if (user.getRole().getCode() != RoleCode.MANAGER) throw new AccessDeniedException("Проект позиций доступен менеджеру");
+            requireEditable(plan);
+        }
+        if (lines.isEmpty()) throw fieldError("items", "Добавьте позиции для оценки");
+        var ids = lines.stream().map(LineInput::productId).toList();
+        var catalog = products.findAllById(ids).stream().collect(Collectors.toMap(Product::getId, Function.identity()));
+        var stored = saved.stream().collect(Collectors.toMap(item -> item.getProduct().getId(), Function.identity()));
+        var errors = itemErrors(lines, stored, catalog);
+        if (!errors.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Проверьте позиции плана", errors);
+        var costs = internalData.applicableCosts(ids, plan.getPeriodStart());
+        var history = applicablePrices(ids, plan.getPeriodStart());
+        var recommendation = analytics.recommendation(plan);
+        var inputs = lines.stream().map(line -> {
+            var product = catalog.get(line.productId());
+            var offer = offer(plan, recommendation, product, history.get(product.getId()));
+            var cost = costs.get(product.getId());
+            return new PlanEconomics.Input(product.getSku(), line.plannedQuantity(), line.plannedUnitPrice(),
+                    cost == null ? null : cost.getUnitCost(), offer.unitPrice(), offer.suggestedUnitPrice());
+        }).toList();
+        return PlanEconomics.calculate(inputs, plan.getTargetRevenue());
+    }
+
     private List<Offer> offers(RegionalPlan plan, Recommendation recommendation) {
         var active = products.findAllByActiveTrueOrderByNameAsc();
         if (active.isEmpty()) return List.of();
         var byProduct = applicablePrices(active.stream().map(Product::getId).toList(), plan.getPeriodStart());
-        return active.stream().map(product -> {
-            ProductPrice price = byProduct.get(product.getId());
-            var base = price == null ? product.getCurrentPrice() : price.getUnitPrice();
-            var suggested = recommendation == null ? null : PurchasingPowerCalculator.suggestedPrice(
-                    base, recommendation.priceAdjustmentPercent(), plan.getMaxDiscountPercent());
-            return new Offer(product.getId(), product.getSku(), product.getName(), product.getUnit(), base,
-                    price != null, price == null ? null : price.getPriceListCode(), suggested);
-        }).toList();
+        return active.stream().map(product -> offer(plan, recommendation, product, byProduct.get(product.getId()))).toList();
+    }
+
+    private Offer offer(RegionalPlan plan, Recommendation recommendation, Product product, ProductPrice price) {
+        var base = price == null ? product.getCurrentPrice() : price.getUnitPrice();
+        var suggested = recommendation == null ? null : PurchasingPowerCalculator.suggestedPrice(
+                base, recommendation.priceAdjustmentPercent(), plan.getMaxDiscountPercent());
+        return new Offer(product.getId(), product.getSku(), product.getName(), product.getUnit(), base,
+                price != null, price == null ? null : price.getPriceListCode(), suggested);
     }
 
     private Map<Long, ProductPrice> applicablePrices(Collection<Long> productIds, LocalDate date) {
