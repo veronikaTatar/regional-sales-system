@@ -6,6 +6,7 @@ import { BelstatSalaries } from '../features/analytics/BelstatSalaries'
 import { BelstatTurnover } from '../features/analytics/BelstatTurnover'
 import { BelstatCpi } from '../features/analytics/BelstatCpi'
 import { ExchangeRates } from '../features/analytics/ExchangeRates'
+import { BelstatAnnualSync } from '../features/analytics/BelstatAnnualSync'
 import { BelstatImportDialog } from '../features/analytics/BelstatImportDialog'
 import type { Statistics } from '../features/analytics/types'
 import { formatPeriod } from '../features/plans/planFormat'
@@ -26,6 +27,13 @@ export function StatisticsPage() {
       <a href="#nbrb-rates">Курсы валют</a>
       <a href="#belstat-annual">Годовые показатели</a>
     </nav>
+    <section className="panel analysis-section" aria-label="Загрузка данных для индекса">
+      <BelstatAnnualSync onLoaded={result => {
+        setNotice('Сохранён официальный набор за ' + result.year + ' год. Регионов: ' + result.regions + '. Выполните новый расчёт по плану.')
+        void latest.refresh()
+      }}/>
+      {notice && <p className="alert admin-success" role="status">{notice}</p>}
+    </section>
     <BelstatSalaries/>
     <BelstatTurnover/>
     <BelstatCpi/>
@@ -58,12 +66,17 @@ function StatisticsError({ message, onRetry }: { message: string; onRetry: () =>
 }
 
 function StatisticsTable({ data }: { data: Statistics }) {
+  const sources = useResource<{ indicator: string; file: string | null; url: string | null }[]>('/analytics/statistics/sources?year=' + data.periodStart.slice(0, 4))
   const hasIncome = data.regions.some(row => row.incomePerCapita != null)
   return <>
     <div className="plan-section-top">
       <span>{formatPeriod(data.periodStart, data.periodEnd)}</span>
       <AnalysisSource source={data.source} periodStart={data.periodStart}/>
     </div>
+    <details className="analysis-details plan-parameters"><summary>Источники годового набора</summary>
+      {sources.error && <p role="alert">{sources.error}</p>}
+      {sources.data?.map((row, i) => <p key={i}>{row.indicator}: {row.url ? <a href={row.url} target="_blank" rel="noreferrer" className="text-button">Официальная таблица Белстата</a> : 'Ручной импорт: ' + (row.file ?? 'файл не указан')}</p>)}
+    </details>
     {data.regions.length ? <div className="table-scroll">
       <table className="product-table plan-list-table analysis-ranking">
         <thead><tr>

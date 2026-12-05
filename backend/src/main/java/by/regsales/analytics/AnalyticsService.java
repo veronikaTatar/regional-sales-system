@@ -24,7 +24,6 @@ import static by.regsales.analytics.AnalyticsDtos.*;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AnalyticsService {
-    private final TrainingStatistics source;
     private final BelstatStatistics belstat;
     private final PurchasingPowerCalculationRepository calculations;
     private final AnalyticalRecommendationRepository recommendations;
@@ -33,17 +32,22 @@ public class AnalyticsService {
     private final AbcAnalysis abc;
 
     public Statistics statistics(CalendarPeriod period) {
-        return source.read(period.start(), period.end());
+        return requireOfficial(period.start().minusDays(1));
     }
 
     public Statistics requireStatisticsFor(RegionalPlan plan) {
-        var statistics = belstat.latestThrough(plan.getPeriodStart().minusDays(1))
-                .orElseGet(() -> source.read(plan.getPeriodStart(), plan.getPeriodEnd()));
+        var statistics = requireOfficial(plan.getPeriodStart().minusDays(1));
         var regionId = plan.getRegion().getId();
         if (statistics.regions().stream().noneMatch(row -> row.regionId().equals(regionId))) {
             throw noStatistics();
         }
         return statistics;
+    }
+
+    private Statistics requireOfficial(java.time.LocalDate cutoff) {
+        return belstat.latestThrough(cutoff).orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "OFFICIAL_STATISTICS_REQUIRED", "Для расчёта нет полного годового набора Белстата до " + cutoff
+                + ". Нужны зарплата, розничный товарооборот и население по шести областям и г. Минску за общий завершённый год. Загрузите набор в разделе «Внешние данные». Учебные значения не подставляются."));
     }
 
     public Estimate estimate(RegionalPlan plan, Weights weights) {

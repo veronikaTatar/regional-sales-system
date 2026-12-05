@@ -29,6 +29,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -86,6 +87,28 @@ class PlanWorkflowIntegrationTest {
     @Autowired by.regsales.repository.ProductCostRepository costs;
     @Autowired by.regsales.repository.StockBalanceRepository stocks;
 
+    @BeforeEach void controlledAnnualFixture() {
+        // Controlled inputs for workflow tests; never a production fallback.
+        for (String code : List.of("BY-BR", "BY-VI", "BY-HO", "BY-HR", "BY-MI", "BY-MA", "BY-HM")) region(code);
+        var actor = account(RoleCode.ANALYST);
+        var record = new by.regsales.domain.StatisticsImport(); record.setFileName("controlled-test-fixture.xlsx");
+        record.setSourceName("Белстат"); record.setImportedByUser(actor); record.setRowsTotal(21); record.setRowsAccepted(21);
+        record.setStatus(by.regsales.domain.ImportStatus.COMPLETED); statisticsImports.saveAndFlush(record);
+        var inputs = new by.regsales.analytics.TrainingStatistics(regions).read(LocalDate.of(2026,1,1), LocalDate.of(2026,1,31));
+        for (var input : inputs.regions()) {
+            var values = Map.of("ANNUAL_AVERAGE_SALARY", input.averageSalary(), "ANNUAL_RETAIL_TURNOVER",
+                    input.retailPerCapita().multiply(BigDecimal.valueOf(input.population())), "POPULATION", BigDecimal.valueOf(input.population()));
+            for (var entry : values.entrySet()) {
+                var indicator = indicators.findByCode(entry.getKey()).orElseGet(() -> {
+                    var item = new StatisticalIndicator(); item.setCode(entry.getKey()); item.setName(entry.getKey()); item.setUnit("test"); item.setPeriodicity("YEAR"); return indicators.saveAndFlush(item);
+                });
+                var row = new by.regsales.domain.RegionalStatistic(); row.setRegion(regions.findById(input.regionId()).orElseThrow());
+                row.setIndicator(indicator); row.setPeriodStart(LocalDate.of(2025,1,1)); row.setPeriodEnd(LocalDate.of(2025,12,31));
+                row.setValue(entry.getValue()); row.setStatisticsImport(record); regionalStatistics.saveAndFlush(row);
+            }
+        }
+    }
+
     @AfterEach void cleanPlanData() {
         internalImports.deleteAllInBatch();
         costs.deleteAllInBatch();
@@ -121,7 +144,7 @@ class PlanWorkflowIntegrationTest {
         var scenarioBody = Map.of("version", version(created), "weights", weights);
         write(post(path + "/analysis/sensitivity"), analyst, scenarioBody).andExpect(status().isOk())
                 .andExpect(jsonPath("$.scenarios.length()").value(4))
-                .andExpect(jsonPath("$.source").value("TRAINING"));
+                .andExpect(jsonPath("$.source").value("BELSTAT"));
         write(post(path + "/analysis/sensitivity"), manager, scenarioBody).andExpect(status().isForbidden());
         write(post(path + "/analysis/sensitivity"), analyst, Map.of("version", version(created),
                 "weights", Map.of("salary",-1,"retail",81,"population",20))).andExpect(status().isBadRequest());
@@ -285,7 +308,7 @@ class PlanWorkflowIntegrationTest {
 
         var statistics = get("/api/analytics/statistics").param("periodStart", "2026-01-01").param("periodEnd", "2026-03-31");
         mvc.perform(statistics.with(analyst)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.source").value("TRAINING")).andExpect(jsonPath("$.regions[*].regionCode", hasItem("BY-HM")));
+                .andExpect(jsonPath("$.source").value("BELSTAT")).andExpect(jsonPath("$.regions[*].regionCode", hasItem("BY-HM")));
         var weights = Map.of("salary", 100, "retail", 0, "population", 0);
         var preview = path + "/analysis/preview";
         write(post(preview), head, Map.of("version", version(recorded), "weights", weights)).andExpect(status().isForbidden());
@@ -314,7 +337,7 @@ class PlanWorkflowIntegrationTest {
         mvc.perform(get(PATH).param("attention", "true").with(analyst)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         mvc.perform(get("/api/analytics/recommendations/" + draft.get("id").asLong()).with(head)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.calculation.weights.salary").value(100))
-                .andExpect(jsonPath("$.recommendation.publication.source").value("TRAINING"));
+                .andExpect(jsonPath("$.recommendation.publication.source").value("BELSTAT"));
         mvc.perform(get(path).with(otherManager)).andExpect(status().isNotFound());
         mvc.perform(get(PATH).param("attention", "true").with(head)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         mvc.perform(get(PATH).param("attention", "true").with(manager)).andExpect(status().isOk())
@@ -567,6 +590,7 @@ class PlanWorkflowIntegrationTest {
     }
 
     @Test void importsTheLatestCompleteBelstatYearAndUsesItInPublishedAnalysis() throws Exception {
+        regionalStatistics.deleteAllInBatch(); statisticsImports.deleteAllInBatch();
         var head = as(account(RoleCode.SALES_HEAD));
         var analyst = as(account(RoleCode.ANALYST));
         var responsible = account(RoleCode.MANAGER);
@@ -575,6 +599,7 @@ class PlanWorkflowIntegrationTest {
         assign(responsible, region);
         for (String code : List.of("BY-BR", "BY-HO", "BY-HR", "BY-MI", "BY-MA", "BY-HM")) region(code);
         for (String code : List.of("ANNUAL_AVERAGE_SALARY", "ANNUAL_RETAIL_TURNOVER", "POPULATION")) {
+            if (indicators.findByCode(code).isPresent()) continue;
             var indicator = new StatisticalIndicator();
             indicator.setCode(code);
             indicator.setName(code);
@@ -781,6 +806,38 @@ class PlanWorkflowIntegrationTest {
             return new MockMultipartFile(field, field + ".xlsx",
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
         }
+    }
+
+    @Test void archivedTrainingRecommendationCanBeReadButCannotBeSubmittedAsOfficialAnalysis() throws Exception {
+        var head = as(account(RoleCode.SALES_HEAD)); var analyst = as(account(RoleCode.ANALYST));
+        var responsible = account(RoleCode.MANAGER); var manager = as(responsible); var region = region("BY-VI"); assign(responsible, region);
+        var parameters = parameters(region); parameters.put("managerId", responsible.getId()); parameters.put("requestAnalysis", true);
+        var plan = read(write(post(PATH), head, parameters).andExpect(status().isCreated()));
+        var path = PATH + "/" + plan.get("id").asLong();
+        var updated = read(write(put(path + "/analysis"), analyst, Map.of("version",version(plan),"weights",Map.of("salary",40,"retail",40,"population",20),"recommendationText","Архивная рекомендация")).andExpect(status().isOk()));
+        var calculation = calculations.findAll().getFirst();
+        calculation.setInputSnapshot(calculation.getInputSnapshot().replace("BELSTAT","TRAINING")); calculations.saveAndFlush(calculation);
+        var product = product();
+        mvc.perform(get(path).with(manager)).andExpect(status().isOk()).andExpect(jsonPath("$.recommendation.publication.source").value("TRAINING"));
+        write(put(path + "/items"), manager, Map.of("version",version(updated),"submit",true,"items",List.of(Map.of("productId",product.getId(),"plannedQuantity","100","plannedUnitPrice","9.10"))))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("PLAN_TRAINING_ANALYSIS"));
+        assertThat(planItems.count()).isZero();
+        assertThat(plans.findById(plan.get("id").asLong()).orElseThrow().getStatus()).isEqualTo(by.regsales.domain.PlanStatus.IN_PROGRESS);
+    }
+
+    @Test void missingOfficialDataBlocksNewCalculationAndDoesNotInventPopulation() throws Exception {
+        regionalStatistics.deleteAllInBatch(); statisticsImports.deleteAllInBatch();
+        var head = as(account(RoleCode.SALES_HEAD)); var analyst = as(account(RoleCode.ANALYST));
+        var responsible = account(RoleCode.MANAGER); var region = region("BY-VI"); assign(responsible, region);
+        var parameters = parameters(region); parameters.put("managerId", responsible.getId()); parameters.put("requestAnalysis", true);
+        var plan = read(write(post(PATH), head, parameters).andExpect(status().isCreated()));
+        var path = PATH + "/" + plan.get("id").asLong();
+        var body = Map.of("version",version(plan),"weights",Map.of("salary",40,"retail",40,"population",20));
+        write(post(path + "/analysis/preview"), analyst, body).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("OFFICIAL_STATISTICS_REQUIRED"));
+        write(post(path + "/analysis/sensitivity"), analyst, body).andExpect(status().isUnprocessableEntity());
+        assertThat(calculations.count()).isZero(); assertThat(recommendations.count()).isZero();
+        assertThat(plans.findById(plan.get("id").asLong()).orElseThrow().getStatus()).isEqualTo(by.regsales.domain.PlanStatus.AWAITING_ANALYSIS);
     }
 
     private static Map<String, Object> parameters(Region region) {

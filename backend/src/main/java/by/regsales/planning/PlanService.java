@@ -328,6 +328,7 @@ public class PlanService {
         items.deleteAll(stored.values());
         plan.setStatus(input.submit() ? PlanStatus.IN_REVIEW : PlanStatus.IN_PROGRESS);
         plan.setValidationNote(null);
+        if (input.submit()) requireOfficialRecommendation(plan);
         plan.setPlanningCheck(input.submit() ? checkPlanningParameters(plan, input.items()) : null);
         plan.setUpdatedAt(Instant.now());
         items.saveAllAndFlush(changes);
@@ -367,6 +368,7 @@ public class PlanService {
             var resources = internalData.check(plan, lines);
             if (!resources.issues().isEmpty()) throw new ApiException(HttpStatus.CONFLICT, "PLANNING_LIMITS",
                     "Утверждение недоступно. " + String.join(" ", resources.issues().values()), resources.issues());
+            requireOfficialRecommendation(plan);
             plan.setPlanningCheck(checkPlanningParameters(plan, lines));
             if (plan.getTargetRevenue() != null && plannedRevenue(lines).compareTo(plan.getTargetRevenue()) < 0
                     && input.reviewComment() == null) {
@@ -497,7 +499,7 @@ public class PlanService {
 
     private Offer offer(RegionalPlan plan, Recommendation recommendation, Product product, ProductPrice price) {
         var base = price == null ? product.getCurrentPrice() : price.getUnitPrice();
-        var suggested = recommendation == null ? null : PurchasingPowerCalculator.suggestedPrice(
+        var suggested = recommendation == null || recommendation.publication().source() == by.regsales.analytics.AnalyticsDtos.Source.TRAINING ? null : PurchasingPowerCalculator.suggestedPrice(
                 base, recommendation.priceAdjustmentPercent(), plan.getMaxDiscountPercent());
         return new Offer(product.getId(), product.getSku(), product.getName(), product.getUnit(), base,
                 price != null, price == null ? null : price.getPriceListCode(), suggested);
@@ -531,6 +533,14 @@ public class PlanService {
     private static BigDecimal plannedRevenue(List<LineInput> lines) {
         return lines.stream().map(line -> line.plannedQuantity().multiply(line.plannedUnitPrice()).setScale(2, RoundingMode.HALF_UP))
                 .reduce(ZERO_REVENUE, BigDecimal::add);
+    }
+
+    private void requireOfficialRecommendation(RegionalPlan plan) {
+        var recommendation = analytics.recommendation(plan);
+        if (recommendation != null && recommendation.publication().source() == by.regsales.analytics.AnalyticsDtos.Source.TRAINING) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "PLAN_TRAINING_ANALYSIS",
+                    "В плане сохранена учебная рекомендация. Руководителю нужно вернуть план аналитику для расчёта по официальному набору Белстата.");
+        }
     }
 
     private String checkPlanningParameters(RegionalPlan plan, List<LineInput> lines) {

@@ -8,7 +8,7 @@ export const publicationDate = new Intl.DateTimeFormat('ru-BY', { timeZone: 'Eur
 const signedPercent = new Intl.NumberFormat('ru-BY', { maximumFractionDigits: 2, signDisplay: 'exceptZero' })
 
 export function AnalysisSource({ source, periodStart }: { source: StatisticsSource; periodStart?: string }) {
-  if (source === 'TRAINING') return <span className="mini-status analysis-source-label">Учебные данные</span>
+  if (source === 'TRAINING') return <span className="mini-status analysis-source-label">Архивный учебный расчёт</span>
   return <span className="mini-status analysis-source-label">{periodStart ? 'Белстат · ' + periodStart.slice(0, 4) : 'Белстат'}</span>
 }
 
@@ -62,6 +62,7 @@ export function PlanRecommendation({ recommendation, linkToCalculation = false }
   const { publication, priceAdjustmentPercent } = recommendation
   return <section className="panel plan-parameters analysis-section" aria-label="Рекомендация аналитика">
     <div className="plan-parameters-heading"><h2>Рекомендация аналитика</h2><AnalysisSource source={publication.source}/></div>
+    {publication.source === 'TRAINING' && <p className="alert" role="status">Это ранее сохранённый учебный расчёт. Для обоснования плана загрузите официальный набор и повторно подготовьте рекомендацию.</p>}
     <p className="analysis-author">{publication.author} · {publicationDate.format(new Date(publication.publishedAt))}</p>
     <AnalysisMetrics index={publication.index} adjustment={priceAdjustmentPercent}/>
     <p className="plan-comment">{publication.text}</p>

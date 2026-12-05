@@ -29,6 +29,7 @@ public class AnalyticsController {
     private final AnalyticsService analytics;
     private final PurchasingPowerPdf pdf;
     private final BelstatStatistics belstat;
+    private final BelstatAnnualClient annualClient;
     private final BelstatSalaryClient salaryClient;
     private final BelstatTurnoverClient turnoverClient;
     private final BelstatCpiClient cpiClient;
@@ -108,6 +109,20 @@ public class AnalyticsController {
                                                    @AuthenticationPrincipal AppPrincipal actor) {
         return belstat.importLatest(salary, turnover, population, turnoverUnit, populationUnit, actor);
     }
+
+    @PostMapping("/statistics/annual/sync")
+    @PreAuthorize("hasRole('ANALYST')")
+    public StatisticsImportResult syncAnnual(@org.springframework.web.bind.annotation.RequestBody BelstatAnnualClient.Input input,
+                                             @AuthenticationPrincipal AppPrincipal actor) {
+        // Download and validate all three books before starting the atomic database update.
+        if (input.year() != null && (input.year() < 2016 || input.year() >= java.time.LocalDate.now(java.time.ZoneId.of("Europe/Minsk")).getYear())) {
+            throw new by.regsales.common.ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "BELSTAT_YEAR", "Укажите завершённый год от 2016 до прошлого года");
+        }
+        return belstat.saveAnnualDownload(annualClient.download(input), actor);
+    }
+
+    @GetMapping("/statistics/sources")
+    public List<BelstatStatistics.DataSource> sources(@RequestParam int year) { return belstat.sources(year); }
 
     @GetMapping("/recommendations")
     public List<Publication> history() {

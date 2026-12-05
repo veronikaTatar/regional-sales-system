@@ -221,6 +221,27 @@ public class BelstatStatistics {
     }
 
     @Transactional
+    public StatisticsImportResult saveAnnualDownload(BelstatAnnualClient.Download download, AppPrincipal actor) {
+        var analyst = analystForUpdate(actor);
+        var regionByCode = belstatRegions();
+        for (var entry : Map.of(SALARY, download.salary(), TURNOVER, download.turnover(), POPULATION, download.population()).entrySet()) {
+            var indicator = indicators.findByCode(entry.getKey()).orElseThrow(() -> new IllegalStateException("Нет годового показателя " + entry.getKey()));
+            var values = entry.getValue().years().get(download.year());
+            if (values == null || !complete(values)) throw invalid("Неполный годовой набор: " + entry.getKey());
+            if (entry.getKey().equals(POPULATION)) values.values().forEach(BigDecimal::longValueExact);
+            saveRegionalRelease(analyst, indicator, regionByCode, entry.getValue().url(), start(download.year()), end(download.year()), values);
+        }
+        return new StatisticsImportResult(download.year(), regionByCode.keySet().stream().filter(BelstatWorkbook.regionCodes()::contains).toList().size());
+    }
+
+    public record DataSource(String indicator, String file, String url) {}
+    public List<DataSource> sources(int year) {
+        return statistics.findByIndicatorCodeInAndPeriodStartAndPeriodEnd(CODES, start(year), end(year)).stream()
+                .map(row -> new DataSource(row.getIndicator().getName(), row.getStatisticsImport() == null ? null : row.getStatisticsImport().getFileName(), row.getSourceUrl()))
+                .distinct().toList();
+    }
+
+    @Transactional
     public StatisticsImportResult importLatest(MultipartFile salaryFile, MultipartFile turnoverFile, MultipartFile populationFile,
                                                TurnoverUnit turnoverUnit, PopulationUnit populationUnit, AppPrincipal actor) {
         var salary = BelstatWorkbook.read(salaryFile, "Средняя зарплата");

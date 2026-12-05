@@ -3,7 +3,6 @@ package by.regsales.analytics;
 import by.regsales.domain.Region;
 import by.regsales.repository.RegionRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -13,7 +12,7 @@ import java.util.Map;
 
 import static by.regsales.analytics.AnalyticsDtos.*;
 
-@Component
+/** Deterministic workflow-test inputs. Not included in the application JAR. */
 @RequiredArgsConstructor
 public class TrainingStatistics {
     private static final Map<String, MonthlyInput> BASE = Map.of(

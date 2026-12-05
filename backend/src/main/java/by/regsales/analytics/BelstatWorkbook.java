@@ -43,6 +43,71 @@ final class BelstatWorkbook {
         });
     }
 
+    static Map<Integer, Map<String, BigDecimal>> readOfficialHtml(String html, String indicator) {
+        var document = org.jsoup.Jsoup.parse(html);
+        var tables = document.select("table");
+        if (tables.isEmpty() || tables.size() > 20) throw XlsxReader.invalid("BELSTAT_HTML_TABLE", "На странице не найдена однозначная годовая таблица: " + indicator);
+        try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(); var out = new java.io.ByteArrayOutputStream()) {
+            for (var table : tables) {
+                var sheet = workbook.createSheet();
+                var preceding = table.previousElementSibling();
+                sheet.createRow(0).createCell(0).setCellValue(document.title() + " " + (preceding == null ? "" : preceding.text()));
+                int rowNumber = 1;
+                for (var tr : table.select("tr")) {
+                    if (rowNumber > XlsxReader.MAX_ROWS) throw XlsxReader.invalid("BELSTAT_TOO_MANY_ROWS", "Слишком большая HTML-таблица");
+                    var row = sheet.createRow(rowNumber++); int column = 0;
+                    for (var cell : tr.select("th,td")) {
+                        int span = 1;
+                        try { span = Math.max(1, Math.min(20, Integer.parseInt(cell.attr("colspan")))); } catch (NumberFormatException ignored) {}
+                        if (column + span > 100) throw XlsxReader.invalid("BELSTAT_HTML_TABLE", "Слишком много столбцов в HTML-таблице");
+                        var text = cell.clone(); text.select("sup").remove();
+                        for (int n = 0; n < span; n++) row.createCell(column++).setCellValue(text.text());
+                    }
+                }
+            }
+            workbook.write(out);return readOfficial(out.toByteArray(), indicator);
+        } catch (java.io.IOException error) { throw XlsxReader.invalid("BELSTAT_HTML_TABLE", "Не удалось прочитать таблицу страницы"); }
+    }
+
+    static Map<Integer, Map<String, BigDecimal>> readOfficial(byte[] bytes, String indicator) {
+        if (bytes.length > 2 * 1024 * 1024) throw XlsxReader.invalid("FILE_TOO_LARGE", "Таблица Белстата превышает 2 МБ");
+        try (var workbook = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(bytes))) {
+            var result = new HashMap<Integer, Map<String, BigDecimal>>();
+            var format = new DataFormatter(Locale.ROOT);
+            format.setUseCachedValuesForFormulaCells(true);
+            var labels = new StringBuilder();
+            for (var sheet : workbook) {
+                readSheet(sheet, format, result, indicator);
+                for (var row : sheet) for (var cell : row) {
+                    if (cell.getCellType() == org.apache.poi.ss.usermodel.CellType.STRING) labels.append(' ').append(format.formatCellValue(cell));
+                }
+            }
+            if (result.isEmpty()) throw XlsxReader.invalid("BELSTAT_TABLE_NOT_FOUND", "Не найдены годы и региональные значения: " + indicator);
+            String text = BelstatWebsite.normalized(labels.toString());
+            BigDecimal multiplier = BigDecimal.ONE;
+            if (indicator.equals("Розничный товарооборот")) {
+                if (text.contains("на душу") || text.contains("на одного жителя")) throw XlsxReader.invalid("BELSTAT_UNIT", "Для расчёта требуется общий розничный товарооборот региона, а не оборот на жителя");
+                if (text.matches(".*(?:млрд|миллиард).*") && text.matches(".*(?:млн|миллион).*")) throw XlsxReader.invalid("BELSTAT_UNIT", "В книге смешаны миллионы и миллиарды рублей. Нужна отдельная таблица с единым масштабом");
+                if (text.matches(".*(?:млрд|миллиард).*")) multiplier = new BigDecimal("1000000000");
+                else if (text.matches(".*(?:млн|миллион).*")) multiplier = new BigDecimal("1000000");
+                else if (text.matches(".*(?:тыс|тысяч).*")) multiplier = new BigDecimal("1000");
+                else if (!text.contains("руб") && !text.contains("byn")) throw XlsxReader.invalid("BELSTAT_UNIT", "В таблице товарооборота не определены единицы измерения");
+            } else if (indicator.equals("Численность населения")) {
+                if (!text.contains("чел")) throw XlsxReader.invalid("BELSTAT_UNIT", "В таблице не определены единицы населения");
+                if (text.matches(".*(?:тыс|тысяч).*")) multiplier = new BigDecimal("1000");
+            } else if (!text.contains("руб") && !text.contains("byn")) {
+                throw XlsxReader.invalid("BELSTAT_UNIT", "В таблице зарплаты не определена валюта BYN/рубли");
+            }
+            var factor = multiplier;
+            result.replaceAll((year, regions) -> regions.entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().multiply(factor))));
+            if (indicator.equals("Численность населения")) for (var regions : result.values()) for (var value : regions.values()) value.longValueExact();
+            return result;
+        } catch (by.regsales.common.ApiException error) { throw error; }
+        catch (java.io.IOException | RuntimeException error) {
+            throw XlsxReader.invalid("BELSTAT_WORKBOOK", "Не удалось прочитать официальную таблицу «" + indicator + "». Проверьте формат, единицы и целочисленность населения");
+        }
+    }
+
     private static void readSheet(Sheet sheet, DataFormatter format, Map<Integer, Map<String, BigDecimal>> result, String indicator) {
         if (sheet.getLastRowNum() >= XlsxReader.MAX_ROWS) {
             throw XlsxReader.invalid("BELSTAT_TOO_MANY_ROWS", "На листе «" + sheet.getSheetName() + "» больше 5000 строк");

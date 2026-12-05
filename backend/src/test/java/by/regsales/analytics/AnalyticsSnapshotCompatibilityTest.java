@@ -33,7 +33,7 @@ class AnalyticsSnapshotCompatibilityTest {
         plan.setMaxDiscountPercent(new BigDecimal("5"));
         var plans = mock(RegionalPlanRepository.class);
         when(plans.findById(7L)).thenReturn(Optional.of(plan));
-        var service = new AnalyticsService(mock(TrainingStatistics.class), mock(BelstatStatistics.class),
+        var service = new AnalyticsService(mock(BelstatStatistics.class),
                 mock(PurchasingPowerCalculationRepository.class), mock(AnalyticalRecommendationRepository.class),
                 plans, new ObjectMapper().findAndRegisterModules(), mock(AbcAnalysis.class));
         var report = service.published(7L);
