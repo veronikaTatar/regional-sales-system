@@ -1,89 +1,58 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { formatPlanMoney } from './planFormat'
+import { PlanRevenueSummary, type EconomicMetrics } from './PlanRevenueSummary'
 type Line = { productId: number; plannedQuantity: string | null; plannedUnitPrice: string | null }
-type Metrics = { revenue: string | null; cost: string | null; gross: string | null; margin: number | null }
-type Report = { positions: { sku: string; values: Metrics }[]
-  scenarios: { name: string; values: Metrics; goalPercent: number | null; grossDifference: string | null; changes?: Record<keyof Metrics, { absolute: number | null; relativePercent: number | null }> }[] }
+type Report = { positions: { sku: string; values: EconomicMetrics }[]
+  scenarios: { name: string; values: EconomicMetrics }[] }
 const percent = (n: number | null) => n === null ? '—' : n.toLocaleString('ru-BY', { maximumFractionDigits: 2 }) + ' %'
-function Amounts({ values }: { values: Metrics }) {
-  return <><td>{formatPlanMoney(values.revenue)}</td><td>{formatPlanMoney(values.cost)}</td>
-    <td className={values.gross?.startsWith('-') ? 'field-error' : ''}>{formatPlanMoney(values.gross)}</td><td>{percent(values.margin)}</td></>
-}
-const columns = ['Плановая выручка', 'Плановая себестоимость', 'Валовой результат по себестоимости товаров', 'Доля валового результата в выручке, %']
-export function PlanEconomics({ id, version, items, disabled = false, date }: {
+
+export function PlanEconomics({ id, version, items, disabled = false, date, revenue, target, budget }: {
   id: number; version: number; items?: Line[]; disabled?: boolean; date: string
+  revenue: bigint | null; target: string | null; budget: string | null
 }) {
-  const [report, setReport] = useState<Report | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function calculate() {
-    setBusy(true); setReport(null); setError('')
-    try {
-      setReport(await api<Report>('/plans/' + id + '/economics', { method: 'POST', body: JSON.stringify({ version, items }) }))
-    } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось оценить план') }
-    finally { setBusy(false) }
-  }
-  return <section className="plan-parameters analysis-section" aria-label="Экономическая оценка">
-    <button type="button" className="button button-secondary" disabled={disabled || busy} onClick={() => void calculate()}>
-      {busy ? 'Выполняется расчёт…' : 'Оценить экономику плана'}</button>
-    {error && <p role="alert" className="alert alert-error">{error}</p>}
+  const request = JSON.stringify({ version, items })
+  const requestKey = id + ':' + request
+  const [result, setResult] = useState<{ key: string; report?: Report; error?: string } | null>(null)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    if (disabled) return
+    let current = true
+    const timer = window.setTimeout(() => {
+      void api<Report>('/plans/' + id + '/economics', { method: 'POST', body: request }).then(
+        report => { if (current) setResult({ key: requestKey, report }) },
+        cause => { if (current) setResult({ key: requestKey, error: cause instanceof Error ? cause.message : 'Не удалось оценить план' }) },
+      )
+    }, 400)
+    return () => { current = false; window.clearTimeout(timer) }
+  }, [id, request, requestKey, disabled, retry])
+  const current = !disabled && result?.key === requestKey ? result : null
+  const report = current?.report
+  const planned = report?.scenarios.find(s => s.name === 'Проект плана')
+  const compared = report?.scenarios.filter(s => s.name === 'Проект плана' || s.name === 'Рекомендуемые цены')
+    .sort((a, b) => Number(b.name === 'Проект плана') - Number(a.name === 'Проект плана'))
+  const pending = !disabled && !current
+  return <section className="plan-economics" aria-label="Итоги регионального плана">
+    <PlanRevenueSummary revenue={revenue} target={target} economics={planned?.values ?? null} budget={budget} pending={pending}/>
+    <p className="plan-comment">Суммы без НДС. Учитывается себестоимость товаров. Себестоимость и применимые цены на {date.split('-').reverse().join('.')}.</p>
+    {disabled && <p className="plan-comment">Для оценки затрат проверьте введённые позиции и актуальность плана.</p>}
+    {pending && <p className="plan-comment" role="status">Обновляем экономические итоги…</p>}
+    {current?.error && <p role="alert" className="alert alert-error">{current.error}{' '}
+      <button type="button" className="text-button" onClick={() => { setResult(null); setRetry(value => value + 1) }}>Повторить расчёт</button></p>}
     {report && <>
-      <h3>Сравнение ценовых вариантов</h3>
-      <p>Суммы в BYN без НДС. Количества одинаковы во всех вариантах. Цены и себестоимость подобраны на {date.split('-').reverse().join('.')} по доступным данным.</p>
-      {report.positions.some(row => row.values.cost === null) && <p className="alert">Для части товаров отсутствует себестоимость. Итоговая себестоимость, валовой результат и его доля недоступны.</p>}
-      {report.scenarios.some(row => row.values.revenue === null) && <p>Для ценового варианта с прочерком отсутствуют применимые цены или рекомендация.</p>}
-      <div className="table-scroll"><table className="product-table"><thead><tr><th>Вариант</th>{columns.map(col => <th key={col}>{col}</th>)}
-        <th>Достижение цели, %</th><th>Разница валового результата к прайсу, BYN</th></tr></thead>
-        <tbody>{report.scenarios.map(s => <tr key={s.name}><th>{s.name}</th><Amounts values={s.values}/>
-          <td>{percent(s.goalPercent)}</td><td>{formatPlanMoney(s.grossDifference)}</td></tr>)}</tbody>
-      </table></div>
-      <PriceChart scenarios={report.scenarios}/>
-      <details><summary>Изменения относительно базового прайса</summary>
-        <p>Абсолютное изменение — разница с базовым вариантом. Относительное — разница, делённая на модуль базового значения, в процентах. Для нулевой базы процент не определён. Изменение доли приведено в процентных пунктах.</p>
+      {report.positions.some(row => row.values.cost === null) && <p className="alert">Для части товаров отсутствует себестоимость. Итоговая себестоимость, валовой результат и его доля недоступны. Артикулы: {report.positions.filter(row => row.values.cost === null).map(row => row.sku).join(', ')}.</p>}
+      {report.positions.some(p => p.values.gross?.startsWith('-')) && <p className="field-error">В проекте есть позиции с выручкой ниже себестоимости: {report.positions.filter(row => row.values.gross?.startsWith('-')).map(row => row.sku).join(', ')}.</p>}
+      <details className="analysis-details"><summary>Сравнить с рекомендуемыми ценами</summary>
+        <p>Количество товаров фиксировано. Сравнение не прогнозирует изменение спроса и не меняет цены проекта.</p>
+        {compared?.some(s => s.values.revenue === null) && <p>Рекомендуемые цены недоступны: отсутствуют применимые цены или рекомендация аналитика.</p>}
         <div className="table-scroll"><table className="product-table">
-          <thead><tr><th>Вариант</th><th>Показатель</th><th>Абсолютное изменение</th><th>Относительное изменение, %</th></tr></thead>
-          <tbody>{report.scenarios.flatMap(s => (['revenue', 'cost', 'gross', 'margin'] as const).map((key, i) => {
-            const change = s.changes?.[key]
-            return <tr key={s.name + key}><th>{s.name}</th><td>{columns[i]}</td>
-              <td>{change?.absolute == null ? '—' : Number(change.absolute).toLocaleString('ru-BY', { maximumFractionDigits: 2 }) + (key === 'margin' ? ' п.п.' : ' BYN')}</td>
-              <td>{percent(change?.relativePercent ?? null)}</td></tr>
-          }))}</tbody></table></div>
+          <thead><tr><th>Вариант</th><th>Выручка, BYN</th><th>Себестоимость, BYN</th><th>Валовой результат, BYN</th><th>Доля результата, %</th></tr></thead>
+          <tbody>{compared?.map(s => <tr key={s.name}><th>{s.name === 'Проект плана' ? 'Текущий проект' : s.name}</th>
+            <td>{formatPlanMoney(s.values.revenue)}</td><td>{formatPlanMoney(s.values.cost)}</td>
+            <td className={s.values.gross?.startsWith('-') ? 'field-error' : ''}>{formatPlanMoney(s.values.gross)}</td><td>{percent(s.values.margin)}</td>
+          </tr>)}</tbody>
+        </table></div>
       </details>
-      {report.positions.some(p => p.values.gross?.startsWith('-')) && <p className="field-error">В проекте есть позиции с выручкой ниже себестоимости.</p>}
-      <details><summary>Расчёт по позициям проекта</summary><div className="table-scroll"><table className="product-table">
-        <thead><tr><th>Артикул</th>{columns.map(col => <th key={col}>{col}</th>)}</tr></thead>
-        <tbody>{report.positions.map(p => <tr key={p.sku}><th>{p.sku}</th><Amounts values={p.values}/></tr>)}</tbody>
-      </table></div></details>
     </>}
   </section>
-}
-
-function PriceChart({ scenarios }: { scenarios: Report['scenarios'] }) {
-  const keys = ['revenue', 'cost', 'gross'] as const
-  const colors = ['#168879', '#768b99', '#b26b21']
-  const values = scenarios.flatMap(s => keys.map(k => Number(s.values[k] ?? 0)))
-  const min = Math.min(0, ...values)
-  const max = Math.max(1, ...values)
-  const x = (n: number) => 195 + 430 * (n - min) / (max - min)
-  const zero = x(0)
-  return <figure style={{ marginInline: 0 }}>
-    <figcaption>Сравнение выручки, себестоимости и валового результата, BYN</figcaption>
-    <p>{keys.map((key, i) => <span key={key} style={{ marginRight: '1rem', color: colors[i] }}>{columns[i]}</span>)}</p>
-    <div className="table-scroll"><svg width="770" height="290" role="img" aria-label="Сравнение ценовых вариантов">
-      <line x1={zero} x2={zero} y1="5" y2="285" stroke="#647883"/>
-      {scenarios.map((s, i) => <g key={s.name} fill="currentColor">
-        <text x="0" y={25 + i * 95} fontSize="13">{s.name}</text>
-        {keys.map((key, j) => {
-          const value = s.values[key]
-          const end = x(Number(value ?? 0))
-          const y = 10 + i * 95 + j * 25
-          return <g key={key}>
-            {value !== null && <rect x={Math.min(zero, end)} y={y} width={Math.abs(end - zero)} height="17" fill={colors[j]}/>}
-            <text x="640" y={y + 13} fontSize="12">{formatPlanMoney(value)}</text>
-          </g>
-        })}
-      </g>)}
-    </svg></div>
-  </figure>
 }

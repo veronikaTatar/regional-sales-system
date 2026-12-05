@@ -1,5 +1,4 @@
 import { PlanEconomics } from './PlanEconomics'
-import { PlanRevenueSummary } from './PlanRevenueSummary'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
@@ -178,10 +177,10 @@ export function PlanItemsEditor({ detail, onSaved, onReload }: {
         </div>
       )}
       {rows.length === 0 && <p className="plan-empty-inline">Добавьте товары, которые войдут в региональный план.</p>}
-      {rows.length > 0 && <PlanEconomics key={JSON.stringify(rows)} id={detail.plan.id} version={detail.plan.version} date={detail.plan.periodStart}
+      {rows.length > 0 && <PlanEconomics id={detail.plan.id} version={detail.plan.version} date={detail.plan.periodStart}
+        revenue={total} target={detail.plan.targetRevenue} budget={detail.budgetLimit}
         disabled={total === null || stale || !!busy} items={values.map(({ productId, plannedQuantity, plannedUnitPrice }) => ({ productId, plannedQuantity, plannedUnitPrice }))}/>}
       <footer className="plan-items-footer">
-        <PlanRevenueSummary revenue={total} target={detail.plan.targetRevenue}/>
         <div className="product-page-actions">
           <button type="submit" className="button button-secondary" disabled={!!busy || stale}>Сохранить позиции</button>
           <button type="submit" value="review" className="button button-primary" disabled={!!busy || stale}>

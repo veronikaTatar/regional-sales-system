@@ -26,9 +26,7 @@ public class PurchasingPowerPdf {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
             .withZone(ZoneId.of("Europe/Minsk"));
-    private static final Color[] COLORS = {new Color(16, 140, 125), new Color(68, 112, 175),
-            new Color(207, 143, 44), new Color(134, 95, 166), new Color(197, 91, 104),
-            new Color(87, 139, 64), new Color(93, 133, 150)};
+    private static final Color TEAL = new Color(16, 140, 125);
 
     public byte[] render(PublishedCalculation report) {
         try (var document = new PDDocument();
@@ -44,21 +42,21 @@ public class PurchasingPowerPdf {
                 writer.text(p.regionName(), 15);
                 writer.text("Плановый период: " + DATE.format(p.periodStart()) + " — " + DATE.format(p.periodEnd()), 11);
                 writer.text("Статистика: " + DATE.format(c.periodStart()) + " — " + DATE.format(c.periodEnd()), 11);
-                writer.text("Источник: " + (c.source() == Source.BELSTAT ? "Белстат" : "Загруженная региональная статистика"), 11);
+                writer.text("Источник: " + (c.source() == Source.BELSTAT ? "Белстат" : "Учебные данные"), 11);
                 writer.text("Автор расчёта: " + p.author() + ". Сохранён: " + TIME.format(p.publishedAt()), 11);
                 writer.text("Сформирован: " + TIME.format(Instant.now()) + " (Минск). Методика: " + report.methodVersion(), 11);
                 writer.text("Результаты расчёта", 14);
-                writer.text("Индекс: " + number(p.index(), 6) + "; рекомендуемая доля: " + number(rec.sharePercent(), 2) + " %", 12);
+                writer.text("Индекс: " + number(p.index(), 6), 12);
                 writer.text("Ценовой ориентир к прайсу: " + number(rec.priceAdjustmentPercent(), 2) + " %", 12);
                 writer.text("Веса: зарплата " + number(c.weights().salary(), 2) + " %; оборот на жителя "
                         + number(c.weights().retail(), 2) + " %; население " + number(c.weights().population(), 2) + " %", 11);
-                writer.text("Рекомендуемое распределение между регионами", 14);
+                writer.text("Рейтинг регионов по интегральному индексу", 14);
                 writer.chart(c);
-                writer.text("Доли рассчитаны моделью и не являются фактическими долями продаж.", 10);
+                writer.text("Индекс от 0 до 1 отражает сравнительную оценку регионов по выбранной методике.", 10);
                 writer.text("Исходные показатели и сравнение регионов", 14);
                 for (var row : c.ranking()) {
                     var i = row.indicators();
-                    writer.text(i.regionName() + ": индекс " + number(row.index(), 6) + "; доля " + number(row.sharePercent(), 2) + " %", 12);
+                    writer.text(i.regionName() + ": индекс " + number(row.index(), 6), 12);
                     writer.text("Зарплата: " + number(i.averageSalary(), 2) + " BYN; оборот на жителя: "
                             + number(i.retailPerCapita(), 2) + " BYN; население: " + number(BigDecimal.valueOf(i.population()), 0) + " чел.", 10);
                 }
@@ -128,27 +126,17 @@ public class PurchasingPowerPdf {
         }
 
         void chart(Calculation calculation) throws IOException {
-            float height = Math.max(175, calculation.ranking().size() * 22 + 12);
+            float height = calculation.ranking().size() * 32 + 28;
             ensure(height);
-            float cx = LEFT + 80, cy = y - 80, radius = 68;
-            double angle = -Math.PI / 2;
-            int index = 0;
+            int position = 0;
             for (var score : calculation.ranking()) {
-                var color = COLORS[index % COLORS.length];
-                double sweep = score.sharePercent().doubleValue() * Math.PI * 2 / 100;
-                if (sweep > 0) {
-                    stream.setNonStrokingColor(color); stream.moveTo(cx, cy);
-                    int steps = Math.max(1, (int) Math.ceil(sweep * 60));
-                    for (int step = 0; step <= steps; step++) {
-                        double a = angle + sweep * step / steps;
-                        stream.lineTo(cx + (float) Math.cos(a) * radius, cy + (float) Math.sin(a) * radius);
-                    }
-                    stream.closePath(); stream.fill();
-                }
-                float baseline = y - 12 - index * 22;
-                stream.setNonStrokingColor(color); stream.addRect(LEFT + 171, baseline, 8, 8); stream.fill();
-                draw(score.indicators().regionName() + " — " + number(score.sharePercent(), 2) + " %", LEFT + 185, baseline, 10);
-                angle += sweep; index++;
+                float baseline = y - 16 - position * 32;
+                draw((position + 1) + ". " + score.indicators().regionName(), LEFT, baseline, 10);
+                stream.setNonStrokingColor(TEAL);
+                float width = Math.max(0, Math.min(1, score.index().floatValue())) * 200;
+                if (width > 0) { stream.addRect(LEFT + 180, baseline - 2, width, 12); stream.fill(); }
+                draw(number(score.index(), 6), LEFT + 395, baseline, 10);
+                position++;
             }
             y -= height;
         }

@@ -319,3 +319,19 @@
     justify-content: flex-start;
   }
 }
+
+.plan-economics {
+  padding: 20px 24px;
+  border-top: 1px solid var(--color-border, #e1e8eb);
+}
+.plan-economic-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 14px 0;
+}
+.plan-economic-metrics dt { font-size: 13px; }
+.plan-economic-metrics dd { margin: 6px 0 0; font-size: 16px; font-weight: 700; color: #19313d; }
+@media (max-width: 700px) {
+  .plan-economic-metrics { grid-template-columns: 1fr; }
+}

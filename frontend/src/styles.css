@@ -14,15 +14,4 @@
 
 .profile-password{margin-top:20px;padding:27px 30px}.profile-password h2{font-size:14px;margin-bottom:12px}.profile-password>.form-note{max-width:650px;line-height:1.8}.profile-password form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:16px;margin-top:16px}.profile-password .password-field{display:grid;align-content:start;min-width:0;gap:8px}.profile-password label{font-size:12px;color:#526a75}.profile-password input{width:100%;min-height:42px;border:1px solid #dce5e8;border-radius:6px;padding:10px 12px;font:inherit;background:#fff}.profile-password input[aria-invalid="true"]{border-color:#bd5656}.profile-password .button{justify-self:start}.profile-password form>.alert,.profile-password form>.password-success,.profile-password form>.button{grid-column:1/-1}@media(max-width:900px){.profile-password form{grid-template-columns:1fr}}.password-success{padding:12px;border-radius:6px;background:#edf7f2;color:#356450;font-size:12px;line-height:1.6}@media(max-width:640px){.profile-password{padding:23px}.profile-password .button{width:100%}}
 
-.power-chart-title{margin:20px 0 14px;font-size:14px}
-.power-chart-layout{display:flex;gap:36px;align-items:center;flex-wrap:wrap;padding:8px 0}
-.power-donut{width:230px;height:230px;border-radius:50%;display:grid;place-items:center;flex-shrink:0}
-.power-donut-center{width:160px;height:160px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;gap:6px}
-.power-donut-center strong{font-size:25px;color:#18313e}.power-donut-center span{font-size:12px;color:#526e7e}
-.power-chart-legend{list-style:none;margin:0;padding:0;display:grid;gap:12px;max-width:480px;flex:1;min-width:220px}
-.power-chart-legend li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:10px;font-size:12px}
-.power-chart-legend strong{font-variant-numeric:tabular-nums;white-space:nowrap}
-.power-chart-dot{width:12px;height:12px;border-radius:50%}
-@media(max-width:640px){.power-chart-layout{justify-content:center;gap:22px}.power-chart-legend{flex-basis:100%;min-width:0}.power-donut{width:210px;height:210px}}
-
 .plan-print-action{display:inline-flex;flex-direction:column;align-items:flex-start;gap:5px;max-width:230px}.plan-print-button{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.plan-print-action .field-error{white-space:normal;font-size:11px}

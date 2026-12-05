@@ -54,7 +54,7 @@ export function AnalyticsPage({ history = false, embedded = false }: { history?:
     {!history && selected && !publications.error && <>
       <section className="panel plan-parameters analysis-section">
         <label className="admin-field analysis-scenario-picker">
-          Опубликованный расчёт
+          Расчёт по плану
           <select value={selected.planId} onChange={event => setParams(previous => { const next = new URLSearchParams(previous); next.set('plan', event.target.value); return next })}>
             {rows.map(row => <option key={row.planId} value={row.planId}>
               {row.regionName} · {formatPeriod(row.periodStart, row.periodEnd)}
@@ -76,7 +76,7 @@ export function PublishedAnalysis({ planId, inPlan = false }: { planId: number; 
   return <>
     <PlanRecommendation recommendation={data.recommendation}/>
     {!inPlan && <PurchasingPowerReport report={data}/>}
-    <AnalysisRanking calculation={data.calculation}/>
+    {inPlan && <AnalysisRanking calculation={data.calculation}/>}
     {!inPlan && <Link className="text-button analysis-detail-link" to={'/plans/' + planId}>Открыть связанный план</Link>}
   </>
 }

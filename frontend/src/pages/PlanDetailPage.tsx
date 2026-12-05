@@ -252,10 +252,9 @@ export function PlanDetailPage() {
               </tbody>
             </table>
         </div>}
-        {!analyst && detail.items.length > 0 && <PlanEconomics key={plan.id + '-' + plan.version} id={plan.id} version={plan.version} date={plan.periodStart}/>}
-        <footer className="plan-items-footer">
-          <PlanRevenueSummary revenue={planCents(plan.plannedRevenue)} target={plan.targetRevenue}/>
-        </footer>
+        {!analyst && detail.items.length > 0 && <PlanEconomics key={plan.id + '-' + plan.version} id={plan.id} version={plan.version} date={plan.periodStart}
+          revenue={planCents(plan.plannedRevenue)} target={plan.targetRevenue} budget={detail.budgetLimit}/>}
+        {(analyst || detail.items.length === 0) && <footer className="plan-items-footer"><PlanRevenueSummary revenue={planCents(plan.plannedRevenue)} target={plan.targetRevenue}/></footer>}
       </>}
     </section>}
     {dialog === 'EDIT' && detail.canEditParameters && <PlanEditor detail={detail} onClose={() => setDialog(null)} onSaved={onSaved}/>}

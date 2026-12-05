@@ -12,9 +12,11 @@ it('requests a comparison without publishing and labels the actual statistics pe
       points:[{rank:2,rankChange:0,index:0.2,share:15,priceAdjustment:-1}]}],
   })
   render(<WeightSensitivity path="/plans/1/analysis" version={3} weights={weights} regionId={2} disabled={false}/>)
+  fireEvent.click(screen.getByText('Устойчивость результата к изменению весов'))
   fireEvent.click(screen.getByText('Анализ чувствительности'))
   expect(await screen.findByText(/Годовая статистика Белстата.*2024/)).toBeVisible()
-  expect(screen.getByRole('meter')).toHaveValue(0.2)
+  expect(screen.getByRole('table')).toHaveTextContent('0,2')
+  expect(screen.queryByText(/Доля/)).not.toBeInTheDocument()
   expect(screen.getByText(/Место во всех рассмотренных сценариях сохраняется/)).toBeVisible()
   expect(api).toHaveBeenCalledExactlyOnceWith('/plans/1/analysis/sensitivity', {
     method:'POST', body:JSON.stringify({ version:3, weights }),

@@ -20,6 +20,8 @@ it('opens a three-month analysis for a plan and includes active priorities only'
   expect(screen.getByLabelText('Дата по')).toHaveAttribute('max','2025-12-31')
   fireEvent.click(screen.getByText('Рассчитать ABC'))
   expect(useResource).toHaveBeenCalledWith('/analytics/abc?regionId=7&from=2025-10-01&to=2025-12-31')
+  expect(screen.getByText('Подробности ABC-анализа').closest('details')).not.toHaveAttribute('open')
+  fireEvent.click(screen.getByText('Подробности ABC-анализа'))
   expect(screen.getByRole('img', { name: /Парето/ })).toBeVisible()
   expect(screen.getByText('Неактивен')).toBeVisible()
   expect(priorities(report)).toEqual(['SP-002'])

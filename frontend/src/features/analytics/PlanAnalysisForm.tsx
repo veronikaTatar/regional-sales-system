@@ -37,9 +37,9 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
   const valid = total === 10000n
   const path = '/plans/' + plan.id + '/analysis'
   const templates = estimate ? [
-    { id: 'balanced', title: 'Сохранить текущий объём', text: `По региону ${plan.regionName} индекс покупательной способности составляет ${indexFormat.format(estimate.selected.index)}, расчётная доля региона — ${indicatorFormat.format(estimate.selected.sharePercent)} %. Предлагаю сохранить базовый объём плана и уточнить количество по товарам с учётом отгрузок за сопоставимый период. Менеджеру следует проверить доступность товаров и применимые цены перед отправкой проекта.` },
-    { id: 'growth', title: 'Рассмотреть увеличение', text: `По региону ${plan.regionName} индекс покупательной способности составляет ${indexFormat.format(estimate.selected.index)}, расчётная доля региона — ${indicatorFormat.format(estimate.selected.sharePercent)} %. Предлагаю рассмотреть увеличение объёма по товарам с устойчивыми отгрузками. Конкретные позиции и количество нужно подтвердить по истории продаж и возможностям поставки. Менеджеру следует проверить лимит затрат и предельную скидку.` },
-    { id: 'cautious', title: 'Осторожный план', text: `По региону ${plan.regionName} индекс покупательной способности составляет ${indexFormat.format(estimate.selected.index)}, расчётная доля региона — ${indicatorFormat.format(estimate.selected.sharePercent)} %. Предлагаю формировать осторожный проект на основе фактических отгрузок. Увеличение количества и изменение цены по отдельным товарам следует обосновать данными о спросе и согласовать с ограничениями задания.` },
+    { id: 'balanced', title: 'Сохранить текущий объём', text: `По региону ${plan.regionName} индекс покупательной способности составляет ${indexFormat.format(estimate.selected.index)}. Предлагаю сохранить базовый объём плана и уточнить количество по товарам с учётом отгрузок за сопоставимый период. Менеджеру следует проверить доступность товаров и применимые цены перед отправкой проекта.` },
+    { id: 'growth', title: 'Рассмотреть увеличение', text: `По региону ${plan.regionName} индекс покупательной способности составляет ${indexFormat.format(estimate.selected.index)}. Предлагаю рассмотреть увеличение объёма по товарам с устойчивыми отгрузками. Конкретные позиции и количество нужно подтвердить по истории продаж и возможностям поставки. Менеджеру следует проверить лимит затрат и предельную скидку.` },
+    { id: 'cautious', title: 'Осторожный план', text: `По региону ${plan.regionName} индекс покупательной способности составляет ${indexFormat.format(estimate.selected.index)}. Предлагаю формировать осторожный проект на основе фактических отгрузок. Увеличение количества и изменение цены по отдельным товарам следует обосновать данными о спросе и согласовать с ограничениями задания.` },
   ] : []
 
   async function save(event: FormEvent<HTMLFormElement>, action: AnalysisAction) {
@@ -80,7 +80,9 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
   return <>
     <section className="panel plan-parameters analysis-section" aria-labelledby="analysis-form-title">
       <div className="plan-parameters-heading"><h2 id="analysis-form-title">Расчёт покупательной способности</h2></div>
-      <form className="analysis-form" onSubmit={event => void save(event, 'preview')}>
+      <form className="analysis-form" noValidate onSubmit={event => void save(event, 'preview')}>
+        <p className="plan-comment">Веса расчёта: зарплата — {weights.salary} %, товарооборот на жителя — {weights.retail} %, население — {weights.population} %.</p>
+        <details className="analysis-details"><summary>Дополнительные параметры методики</summary>
         <fieldset className="analysis-weights" disabled={busy !== null || stale}>
           {weightFields.map(({ key, label }) => <label key={key} className="admin-field">
             {label}
@@ -91,9 +93,10 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
             }}/>
           </label>)}
         </fieldset>
+        <p className="analysis-weight-total" aria-live="polite">Сумма весов {total === null ? '—' : indicatorFormat.format(Number(total) / 100) + ' %'}</p>
+        </details>
         {error?.action === 'preview' && errorAlert}
         <div className="analysis-actions">
-          <p className="analysis-weight-total" aria-live="polite">Сумма весов {total === null ? '—' : indicatorFormat.format(Number(total) / 100) + ' %'}</p>
           <button type="submit" className="button button-primary" disabled={busy !== null || stale}>
             <Calculator size={16} aria-hidden="true"/>{busy === 'preview' ? 'Рассчитываем…' : 'Рассчитать индекс'}
           </button>
@@ -120,7 +123,7 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
     {estimate && <>
       <section className="panel plan-parameters analysis-section" aria-label="Результат расчёта по региону плана">
         <div className="plan-parameters-heading"><h2>{plan.regionName}</h2></div>
-        <AnalysisMetrics index={estimate.selected.index} share={estimate.selected.sharePercent} adjustment={estimate.priceAdjustmentPercent}/>
+        <AnalysisMetrics index={estimate.selected.index} rank={estimate.calculation.ranking.findIndex(row => row.indicators.regionId === plan.regionId) + 1} adjustment={estimate.priceAdjustmentPercent}/>
       </section>
       <AnalysisRanking calculation={estimate.calculation} selectedRegionId={plan.regionId}/>
       <section className="panel plan-parameters analysis-section" aria-label="Подготовка рекомендации">

@@ -93,16 +93,20 @@ export function AbcResult({ report }: { report: AbcReport }) {
         <dt>Класс {group.grade} · позиций: {group.count}</dt>
         <dd>{formatPrice(group.revenue)} BYN · {formatPrice(group.share)} %</dd>
       </div>)}</dl>
-      <Pareto rows={rows}/>
       <div className="table-scroll"><table className="product-table">
-        <thead><tr>{['Артикул', 'Товар', 'Выручка, BYN', 'Доля, %', 'Накопленная доля, %', 'Класс'].map(title => <th key={title}>{title}</th>)}</tr></thead>
-        <tbody>{rows.map(({ product, grade, share, cumulative }) => <tr key={product.productId}>
+        <thead><tr>{['Артикул', 'Товар', 'Выручка, BYN', 'Класс'].map(title => <th key={title}>{title}</th>)}</tr></thead>
+        <tbody>{rows.map(({ product, grade }) => <tr key={product.productId}>
           <td>{product.sku}</td><td>{product.name}{!product.active && <small className="cell-secondary">Неактивен</small>}</td>
-          <td>{formatPrice(product.revenue)}</td><td>{formatPrice(share)}</td><td>{formatPrice(cumulative)}</td><td>{grade}</td>
+          <td>{formatPrice(product.revenue)}</td><td>{grade}</td>
         </tr>)}</tbody>
       </table></div>
+      <details className="analysis-details"><summary>Подробности ABC-анализа</summary>
+      <Pareto rows={rows}/>
+      <div className="table-scroll"><table className="product-table"><thead><tr><th>Артикул</th><th>Доля, %</th><th>Накопленная доля, %</th></tr></thead>
+        <tbody>{rows.map(row => <tr key={row.product.productId}><th>{row.product.sku}</th><td>{formatPrice(row.share)}</td><td>{formatPrice(row.cumulative)}</td></tr>)}</tbody>
+      </table></div>
       <p className="plan-comment">Класс определяется по доле, накопленной до товара. При доле ниже 80 % товар входит в A, от 80 до 95 % — в B, от 95 % — в C. Поэтому фактические доли классов могут отличаться от 80/15/5.</p>
-      <p>Активные товары класса A: {priorities(report).join(', ') || 'нет'}</p>
+      </details>
     </>}
   </>
 }

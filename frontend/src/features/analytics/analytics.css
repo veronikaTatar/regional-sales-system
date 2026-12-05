@@ -108,7 +108,7 @@
 }
 
 .product-table.analysis-ranking {
-  min-width: 720px;
+  min-width: 480px;
 }
 
 .analysis-ranking tbody th {
@@ -130,7 +130,7 @@
 
 .analysis-index-track {
   display: inline-flex;
-  width: 60px;
+  width: clamp(80px, 20vw, 240px);
   height: 6px;
   margin-right: 9px;
   overflow: hidden;
@@ -290,5 +290,20 @@
 
 .region-series-select {
   max-width: 350px;
+  margin-top: 16px;
+}
+
+.analysis-details {
+  margin-block: 16px;
+}
+.analysis-details > summary {
+  cursor: pointer;
+  color: var(--color-primary, #087e74);
+  font-weight: 600;
+}
+.analysis-details[open] > summary {
+  margin-bottom: 16px;
+}
+.analysis-details .analysis-weights {
   margin-top: 16px;
 }

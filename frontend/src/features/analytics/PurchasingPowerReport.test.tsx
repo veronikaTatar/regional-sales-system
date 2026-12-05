@@ -11,7 +11,7 @@ const report: PublishedCalculation = {
       { indicators: {regionId:2,regionCode:'BY-HM',regionName:'Минск',averageSalary:3000,incomePerCapita:null,retailPerCapita:7000,population:2000000}, index:0.9, sharePercent:97.33 }] }
 }
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
-it('shows published shares and downloads the matching PDF with no client report values', async () => {
+it('shows saved indices instead of shares and downloads the matching PDF with no client report values', async () => {
   const blob = new Blob(['%PDF-test'], {type:'application/pdf'})
   vi.mocked(apiBlob).mockResolvedValue(blob)
   const create = vi.fn(() => 'blob:report')
@@ -21,8 +21,10 @@ it('shows published shares and downloads the matching PDF with no client report 
     expect(this.href).toBe('blob:report')
   })
   render(<PurchasingPowerReport report={report}/>)
-  expect(screen.getByRole('img')).toHaveAttribute('aria-label', expect.stringContaining('Минск — 97,33 %'))
-  expect(screen.getByText(/Период статистики:/)).toHaveTextContent('01.01.2025')
+  expect(screen.getAllByRole('table')[0]).toHaveTextContent('0,9')
+  expect(screen.queryByText('97,33 %')).not.toBeInTheDocument()
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(screen.getAllByText(/Период статистики:/)[0]).toHaveTextContent('01.01.2025')
   fireEvent.click(screen.getByRole('button',{name:'Скачать PDF'}))
   await waitFor(() => expect(click).toHaveBeenCalledOnce())
   expect(apiBlob).toHaveBeenCalledWith('/analytics/recommendations/7/pdf')
@@ -34,4 +36,10 @@ it('shows download errors and allows retry', async () => {
   fireEvent.click(screen.getByRole('button',{name:'Скачать PDF'}))
   expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось скачать отчёт')
   expect(screen.getByRole('button',{name:'Скачать PDF'})).toBeEnabled()
+})
+
+it('labels training data and preserves the saved recommendation', () => {
+  render(<PurchasingPowerReport report={{ ...report, calculation: { ...report.calculation, source: 'TRAINING' } }}/>)
+  expect(screen.getByText(/Источник: Учебные данные/)).toBeVisible()
+  expect(screen.queryByText(/Загруженная региональная статистика/)).not.toBeInTheDocument()
 })

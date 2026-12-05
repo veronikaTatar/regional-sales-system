@@ -27,7 +27,8 @@ class PurchasingPowerPdfTest {
         try (var document = Loader.loadPDF(bytes)) {
             assertThat(document.getNumberOfPages()).isGreaterThan(1);
             var text = new PDFTextStripper().getText(document);
-            assertThat(text).contains("Витебская область", "Анна Аналитик", "01.01.2025", "30.11.2026", "weighted-v1", "2,67", "Итоговый вывод");
+            assertThat(text).contains("Витебская область", "Анна Аналитик", "01.01.2025", "30.11.2026", "weighted-v1", "0,050988", "Итоговый вывод", "Рейтинг регионов");
+            assertThat(text).doesNotContain("рекомендуемая доля", "97,33", "Рекомендуемое распределение");
             assertThat(document.getPage(0).getResources().getFontNames()).isNotEmpty();
         }
     }
