@@ -14,7 +14,9 @@ public final class PlanEconomics {
                           @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal gross, BigDecimal margin) {}
     public record Position(String sku, Metrics values) {}
     public record Scenario(String name, Metrics values, BigDecimal goalPercent,
-                           @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal grossDifference) {}
+                           @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal grossDifference, Changes changes) {}
+    public record Change(BigDecimal absolute, BigDecimal relativePercent) {}
+    public record Changes(Change revenue, Change cost, Change gross, Change margin) {}
     public record Report(List<Position> positions, List<Scenario> scenarios) {}
 
     public static BigDecimal amount(BigDecimal quantity, BigDecimal price) {
@@ -54,6 +56,13 @@ public final class PlanEconomics {
 
     private static Scenario scenario(String name, Metrics values, Metrics base, BigDecimal goal) {
         var difference = values.gross() == null || base.gross() == null ? null : values.gross().subtract(base.gross());
-        return new Scenario(name, values, percent(values.revenue(), goal), difference);
+        return new Scenario(name, values, percent(values.revenue(), goal), difference,
+                new Changes(change(values.revenue(), base.revenue()), change(values.cost(), base.cost()),
+                        change(values.gross(), base.gross()), change(values.margin(), base.margin())));
+    }
+
+    private static Change change(BigDecimal value, BigDecimal base) {
+        var difference = value == null || base == null ? null : value.subtract(base);
+        return new Change(difference, percent(difference, base == null ? null : base.abs()));
     }
 }

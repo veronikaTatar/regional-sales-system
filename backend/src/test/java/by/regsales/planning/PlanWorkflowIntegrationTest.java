@@ -183,6 +183,20 @@ class PlanWorkflowIntegrationTest {
         mvc.perform(get(path).with(as(manager))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.recommendation.abc.total").value(25))
                 .andExpect(jsonPath("$.recommendation.abc.rows[0].grade").value("A"));
+        var current = read(mvc.perform(get(path).with(head)).andExpect(status().isOk())).get("plan");
+        var input = Map.of("version",version(current), "items",List.of(Map.of("productId",product.getId(),
+                "plannedQuantity","100", "plannedUnitPrice","9.10")));
+        write(post(path + "/economics"), as(manager), input).andExpect(status().isOk())
+                .andExpect(jsonPath("$.scenarios[2].values.gross").value("810.00"));
+        var submit = new HashMap<String,Object>(input);
+        submit.put("submit",true);
+        var ready = read(write(put(path + "/items"), as(manager), submit).andExpect(status().isOk()));
+        write(post(path + "/review"), head, Map.of("version",version(ready),"decision","APPROVE"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        mvc.perform(get(path).with(head)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.actual.revenue").value("250.00"))
+                .andExpect(jsonPath("$.recommendation.abc.total").value(25));
+
     }
 
     @Test void oldSalesWaitingPlansMoveToAnalystWithoutSalesOrManagerAccess() throws Exception {

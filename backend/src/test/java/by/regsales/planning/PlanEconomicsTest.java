@@ -24,8 +24,23 @@ class PlanEconomicsTest {
         assertThat(project.values().margin()).isEqualByComparingTo("35.13");
         assertThat(project.goalPercent()).isEqualByComparingTo("107.90");
         assertThat(project.grossDifference()).isEqualByComparingTo("-41");
+        assertThat(project.changes().revenue().absolute()).isEqualByComparingTo("-41");
+        assertThat(project.changes().revenue().relativePercent()).isEqualByComparingTo("-3.66");
+        assertThat(project.changes().cost().relativePercent()).isEqualByComparingTo("0");
+        assertThat(project.changes().gross().relativePercent()).isEqualByComparingTo("-9.76");
+        assertThat(project.changes().margin().absolute()).isEqualByComparingTo("-2.37");
+        assertThat(project.changes().margin().relativePercent()).isEqualByComparingTo("-6.32");
         assertThat(report.scenarios().get(1).values().gross()).isEqualByComparingTo("397.60");
         assertThat(report.positions().getFirst().values().gross()).isEqualByComparingTo("290");
+    }
+
+    @Test void negativeAndZeroBaselineHaveExplicitRelativeChangeRules() {
+        var row = new PlanEconomics.Input("A",d("1"),d("5"),d("10"),d("0"),d("0"));
+        var result = PlanEconomics.calculate(List.of(row),d("1")).scenarios().getLast();
+        assertThat(result.changes().revenue().relativePercent()).isNull();
+        assertThat(result.changes().gross().absolute()).isEqualByComparingTo("5");
+        assertThat(result.changes().gross().relativePercent()).isEqualByComparingTo("50");
+        assertThat(result.changes().margin().absolute()).isNull();
     }
 
     @Test void missingCostsSuppressOnlyDependentResults() {

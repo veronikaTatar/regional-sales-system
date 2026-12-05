@@ -4,7 +4,7 @@ import { formatPlanMoney } from './planFormat'
 type Line = { productId: number; plannedQuantity: string | null; plannedUnitPrice: string | null }
 type Metrics = { revenue: string | null; cost: string | null; gross: string | null; margin: number | null }
 type Report = { positions: { sku: string; values: Metrics }[]
-  scenarios: { name: string; values: Metrics; goalPercent: number | null; grossDifference: string | null }[] }
+  scenarios: { name: string; values: Metrics; goalPercent: number | null; grossDifference: string | null; changes?: Record<keyof Metrics, { absolute: number | null; relativePercent: number | null }> }[] }
 const percent = (n: number | null) => n === null ? '—' : n.toLocaleString('ru-BY', { maximumFractionDigits: 2 }) + ' %'
 function Amounts({ values }: { values: Metrics }) {
   return <><td>{formatPlanMoney(values.revenue)}</td><td>{formatPlanMoney(values.cost)}</td>
@@ -38,6 +38,18 @@ export function PlanEconomics({ id, version, items, disabled = false, date }: {
         <tbody>{report.scenarios.map(s => <tr key={s.name}><th>{s.name}</th><Amounts values={s.values}/>
           <td>{percent(s.goalPercent)}</td><td>{formatPlanMoney(s.grossDifference)}</td></tr>)}</tbody>
       </table></div>
+      <PriceChart scenarios={report.scenarios}/>
+      <details><summary>Изменения относительно базового прайса</summary>
+        <p>Абсолютное изменение — разница с базовым вариантом. Относительное — разница, делённая на модуль базового значения, в процентах. Для нулевой базы процент не определён. Изменение доли приведено в процентных пунктах.</p>
+        <div className="table-scroll"><table className="product-table">
+          <thead><tr><th>Вариант</th><th>Показатель</th><th>Абсолютное изменение</th><th>Относительное изменение, %</th></tr></thead>
+          <tbody>{report.scenarios.flatMap(s => (['revenue', 'cost', 'gross', 'margin'] as const).map((key, i) => {
+            const change = s.changes?.[key]
+            return <tr key={s.name + key}><th>{s.name}</th><td>{columns[i]}</td>
+              <td>{change?.absolute == null ? '—' : Number(change.absolute).toLocaleString('ru-BY', { maximumFractionDigits: 2 }) + (key === 'margin' ? ' п.п.' : ' BYN')}</td>
+              <td>{percent(change?.relativePercent ?? null)}</td></tr>
+          }))}</tbody></table></div>
+      </details>
       {report.positions.some(p => p.values.gross?.startsWith('-')) && <p className="field-error">В проекте есть позиции с выручкой ниже себестоимости.</p>}
       <details><summary>Расчёт по позициям проекта</summary><div className="table-scroll"><table className="product-table">
         <thead><tr><th>Артикул</th>{columns.map(col => <th key={col}>{col}</th>)}</tr></thead>
@@ -45,4 +57,33 @@ export function PlanEconomics({ id, version, items, disabled = false, date }: {
       </table></div></details>
     </>}
   </section>
+}
+
+function PriceChart({ scenarios }: { scenarios: Report['scenarios'] }) {
+  const keys = ['revenue', 'cost', 'gross'] as const
+  const colors = ['#168879', '#768b99', '#b26b21']
+  const values = scenarios.flatMap(s => keys.map(k => Number(s.values[k] ?? 0)))
+  const min = Math.min(0, ...values)
+  const max = Math.max(1, ...values)
+  const x = (n: number) => 195 + 430 * (n - min) / (max - min)
+  const zero = x(0)
+  return <figure style={{ marginInline: 0 }}>
+    <figcaption>Сравнение выручки, себестоимости и валового результата, BYN</figcaption>
+    <p>{keys.map((key, i) => <span key={key} style={{ marginRight: '1rem', color: colors[i] }}>{columns[i]}</span>)}</p>
+    <div className="table-scroll"><svg width="770" height="290" role="img" aria-label="Сравнение ценовых вариантов">
+      <line x1={zero} x2={zero} y1="5" y2="285" stroke="#647883"/>
+      {scenarios.map((s, i) => <g key={s.name} fill="currentColor">
+        <text x="0" y={25 + i * 95} fontSize="13">{s.name}</text>
+        {keys.map((key, j) => {
+          const value = s.values[key]
+          const end = x(Number(value ?? 0))
+          const y = 10 + i * 95 + j * 25
+          return <g key={key}>
+            {value !== null && <rect x={Math.min(zero, end)} y={y} width={Math.abs(end - zero)} height="17" fill={colors[j]}/>}
+            <text x="640" y={y + 13} fontSize="12">{formatPlanMoney(value)}</text>
+          </g>
+        })}
+      </g>)}
+    </svg></div>
+  </figure>
 }
