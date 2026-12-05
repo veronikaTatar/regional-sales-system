@@ -41,7 +41,7 @@ class AnalyticsSnapshotCompatibilityTest {
         assertThat(report.recommendation().priceAdjustmentPercent()).isEqualByComparingTo("-4");
         try (var pdf = Loader.loadPDF(new PurchasingPowerPdf().render(report))) {
             var text = new PDFTextStripper().getText(pdf);
-            assertThat(text).contains("Рейтинг регионов", "Учебные данные", rec.getRecommendationText());
+            assertThat(text).contains("Рейтинг регионов", "Архивный набор без подтверждённого источника", rec.getRecommendationText());
             assertThat(text).doesNotContain("рекомендуемая доля", "Рекомендуемое распределение");
         }
         assertThat(calculation.getInputSnapshot()).isEqualTo(snapshot);

@@ -539,7 +539,7 @@ public class PlanService {
         var recommendation = analytics.recommendation(plan);
         if (recommendation != null && recommendation.publication().source() == by.regsales.analytics.AnalyticsDtos.Source.TRAINING) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "PLAN_TRAINING_ANALYSIS",
-                    "В плане сохранена учебная рекомендация. Руководителю нужно вернуть план аналитику для расчёта по официальному набору Белстата.");
+                    "В плане сохранена архивная рекомендация без официального набора показателей. Руководителю нужно вернуть план аналитику для расчёта по официальному набору Белстата.");
         }
     }
 

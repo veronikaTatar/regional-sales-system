@@ -38,8 +38,8 @@ it('shows download errors and allows retry', async () => {
   expect(screen.getByRole('button',{name:'Скачать PDF'})).toBeEnabled()
 })
 
-it('labels training data and preserves the saved recommendation', () => {
+it('labels archived data without presenting it as official', () => {
   render(<PurchasingPowerReport report={{ ...report, calculation: { ...report.calculation, source: 'TRAINING' } }}/>)
-  expect(screen.getByText(/Источник: Учебные данные/)).toBeVisible()
+  expect(screen.getByText(/Источник: Архивный набор без подтверждённого источника/)).toBeVisible()
   expect(screen.queryByText(/Загруженная региональная статистика/)).not.toBeInTheDocument()
 })

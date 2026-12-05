@@ -1,4 +1,4 @@
-import { LayoutDashboard, Package, MapPinned, Truck, Database, Calculator, ChartNoAxesCombined, Lightbulb, ClipboardList, BadgeCheck, FileChartColumnIncreasing, UsersRound, UserRound, History } from 'lucide-react'
+import { LayoutDashboard, Package, Truck, Database, Calculator, ChartNoAxesCombined, Lightbulb, ClipboardList, BadgeCheck, FileChartColumnIncreasing, UsersRound, UserRound, History } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { Role } from '../types'
 export interface PageDefinition { path: string; title: string; subtitle: string; icon: LucideIcon; group: string; roles: Role[]; capabilities?: string[] }
@@ -12,7 +12,6 @@ export const priceHistoryPage: PageDefinition = {
 export const pages: PageDefinition[] = [
   { path: '/', title: 'Главная панель', subtitle: 'Ваше рабочее пространство', icon: LayoutDashboard, group: 'ОБЗОР', roles: all },
   { path: '/products', title: 'Продукция', subtitle: 'Каталог продукции предприятия', icon: Package, group: 'ПРОДАЖИ', roles: ['MANAGER','ANALYST','SALES_HEAD'] },
-  { path: '/regions', title: 'Регионы', subtitle: 'География регионального сбыта', icon: MapPinned, group: 'ПРОДАЖИ', roles: all },
   { path: '/shipments', title: 'Отгрузки', subtitle: 'Учёт фактических продаж по регионам', icon: Truck, group: 'ПРОДАЖИ', roles: ['MANAGER','ANALYST','SALES_HEAD'], capabilities: ['Регистрация отгрузок продукции','Фильтры по региону, периоду и товару','Контроль продаж в закреплённых регионах'] },
   { path: '/statistics', title: 'Статистика', subtitle: 'Региональные социально-экономические показатели', icon: Database, group: 'АНАЛИТИКА', roles: ['ANALYST'] },
   { path: '/purchasing-power', title: 'Задания на анализ', subtitle: 'Задания на расчёт индекса и подготовку рекомендаций', icon: Calculator, group: 'ПЛАНИРОВАНИЕ', roles: ['ANALYST'] },
@@ -24,13 +23,12 @@ export const pages: PageDefinition[] = [
   { path: '/internal-data', title: 'Внутренние данные', subtitle: 'Себестоимость и складские остатки', icon: Database, group: 'УПРАВЛЕНИЕ', roles: ['ADMIN'] },
   { path: '/administration', title: 'Пользователи', subtitle: 'Учётные записи и права доступа', icon: UsersRound, group: 'УПРАВЛЕНИЕ', roles: ['ADMIN'] },
   { path: '/profile', title: 'Мой профиль', subtitle: 'Данные вашей учётной записи', icon: UserRound, group: 'УЧЁТНАЯ ЗАПИСЬ', roles: all },
-  { path: '/directories', title: 'Справочники', subtitle: 'Продукция и регионы', icon: Package, group: '', roles: ['ANALYST'] },
+  { path: '/directories', title: 'Справочники', subtitle: 'Каталог продукции', icon: Package, group: '', roles: ['ANALYST'] },
 ]
 
 const analystMenu = [
   { path: '/' },
   { path: '/shipments' },
-  { path: '/regions' },
   { path: '/purchasing-power' },
   { path: '/analytics', title: 'Аналитика сбыта', group: 'ПЛАНИРОВАНИЕ' },
   { path: '/statistics', title: 'Внешние данные', group: 'ПЛАНИРОВАНИЕ' },

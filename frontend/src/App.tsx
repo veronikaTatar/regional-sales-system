@@ -6,7 +6,6 @@ import { Layout } from './components/Layout'
 import { pages, planDetailRoles, priceHistoryPage } from './components/navigation'
 import { AuthPage } from './pages/AuthPage'
 import { Dashboard, ForbiddenPage, NotFoundPage, PlaceholderPage, ProfilePage } from './pages/WorkspacePages'
-import { RegionsPage } from './pages/CatalogPages'
 import { ProductsPage } from './pages/ProductsPage'
 import { PriceHistoryPage } from './pages/PriceHistoryPage'
 import { ShipmentsPage } from './pages/ShipmentsPage'
@@ -14,7 +13,7 @@ import { PlansPage } from './pages/PlansPage'
 import { PlanDetailPage } from './pages/PlanDetailPage'
 import { AdministrationPage } from './pages/AdministrationPage'
 import { AnalyticsPage } from './pages/AnalyticsPage'
-import { AnalystDirectoriesPage, AnalystTasksPage, SalesAnalysisPage } from './pages/AnalystPages'
+import { AnalystTasksPage, SalesAnalysisPage } from './pages/AnalystPages'
 import { ReportsPage } from './pages/ReportsPage'
 import { StatisticsPage } from './pages/StatisticsPage'
 import type { Role } from './types'
@@ -34,13 +33,13 @@ export function App() {
   if (loading) return <div className="boot-screen"><Loading label="Подключаем рабочее пространство…"/></div>
   const analyst = user?.role === 'ANALYST'
   const content: Record<string,React.ReactNode> = {
-    '/': <Dashboard/>, '/profile': <ProfilePage/>, '/products': <ProductsPage/>, '/regions': <RegionsPage/>,
+    '/': <Dashboard/>, '/profile': <ProfilePage/>, '/products': <ProductsPage/>,
     '/internal-data': <InternalDataPage/>, '/shipments': <ShipmentsPage/>, '/administration': <AdministrationPage/>,
     '/plans': <PlansPage/>, '/approvals': <PlansPage mode="review"/>, '/purchasing-power': <AnalystTasksPage/>,
     '/statistics': <StatisticsPage/>, '/analytics': <SalesAnalysisPage head={!analyst}/>,
     '/recommendations': analyst ? <Navigate to="/purchasing-power?tab=recommendations" replace/> : <AnalyticsPage history/>,
     '/reports': analyst ? <Navigate to="/purchasing-power?tab=plan-fact" replace/> : <ReportsPage/>,
-    '/directories': <AnalystDirectoriesPage/>,
+    '/directories': <Navigate to="/products" replace/>,
   }
   return (
     <Routes>
@@ -51,6 +50,7 @@ export function App() {
           {pages.map(page => <Route key={page.path} path={page.path}
             element={<RoleGuard roles={page.roles}>{content[page.path] ?? <PlaceholderPage page={page}/>}</RoleGuard>}/>)}
           <Route path={priceHistoryPage.path} element={<RoleGuard roles={priceHistoryPage.roles}><PriceHistoryPage/></RoleGuard>}/>
+          <Route path="/regions/*" element={<Navigate to="/" replace/>}/>
           <Route path="/plans/:id" element={<RoleGuard roles={planDetailRoles}><PlanDetailPage/></RoleGuard>}/>
           <Route path="*" element={<NotFoundPage/>}/>
         </Route>

@@ -3,9 +3,7 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { WorkspaceTabs } from '../components/WorkspaceTabs'
 import { ShipmentAnalysis } from '../features/analytics/ShipmentAnalysis'
 import { AnalyticsPage } from './AnalyticsPage'
-import { RegionsPage } from './CatalogPages'
 import { PlansPage } from './PlansPage'
-import { ProductsPage } from './ProductsPage'
 import { ReportsPage } from './ReportsPage'
 import { PageHeading } from './WorkspacePages'
 
@@ -40,18 +38,5 @@ export function SalesAnalysisPage({ head = false }: { head?: boolean } = {}) {
       { id: 'purchasing-power', title: 'Покупательная способность', to: '/analytics?tab=purchasing-power' },
     ]}/>
     {tab === 'abc' ? <AbcAnalysis/> : tab === 'purchasing-power' ? <AnalyticsPage embedded/> : <ShipmentAnalysis/>}
-  </>
-}
-
-export function AnalystDirectoriesPage() {
-  const [params] = useSearchParams()
-  const regions = params.get('tab') === 'regions'
-  return <>
-    <PageHeading title="Справочники" subtitle="Каталог товаров и география сбыта."/>
-    <WorkspaceTabs label="Справочники" active={regions ? 'regions' : 'products'} items={[
-      { id: 'products', title: 'Продукция', to: '/directories' },
-      { id: 'regions', title: 'Регионы', to: '/directories?tab=regions' },
-    ]}/>
-    {regions ? <RegionsPage embedded/> : <ProductsPage embedded/>}
   </>
 }

@@ -47,7 +47,7 @@ public class AnalyticsService {
     private Statistics requireOfficial(java.time.LocalDate cutoff) {
         return belstat.latestThrough(cutoff).orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "OFFICIAL_STATISTICS_REQUIRED", "Для расчёта нет полного годового набора Белстата до " + cutoff
-                + ". Нужны зарплата, розничный товарооборот и население по шести областям и г. Минску за общий завершённый год. Загрузите набор в разделе «Внешние данные». Учебные значения не подставляются."));
+                + ". Нужны зарплата, розничный товарооборот и население по шести областям и г. Минску за общий завершённый год. Загрузите набор в разделе «Внешние данные»."));
     }
 
     public Estimate estimate(RegionalPlan plan, Weights weights) {

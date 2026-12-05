@@ -34,7 +34,7 @@ export function WeightSensitivity({ path, version, weights, regionId, disabled }
     {error && <p className="alert alert-error" role="alert">{error}</p>}
     {report && selected && <>
       <h3>Чувствительность индекса · {selected.name}</h3>
-      <p>{report.source === 'BELSTAT' ? 'Годовая статистика Белстата' : 'Условные учебные данные'} · {formatPeriod(report.from, report.to)}</p>
+      <p>{report.source === 'BELSTAT' ? 'Годовая статистика Белстата' : 'Архивный набор без подтверждённого источника'} · {formatPeriod(report.from, report.to)}</p>
       <p>Диапазон индекса {indexFormat.format(selected.minimum)}–{indexFormat.format(selected.maximum)}.
         {' '}{selected.stableRank ? 'Место во всех рассмотренных сценариях сохраняется' : 'Место в рейтинге меняется'}.</p>
       <p>Веса указаны в порядке «зарплата / товарооборот на жителя / население». Изменение места отсчитывается от базового сценария, плюс означает подъём.</p>

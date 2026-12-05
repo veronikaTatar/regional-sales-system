@@ -42,7 +42,7 @@ public class PurchasingPowerPdf {
                 writer.text(p.regionName(), 15);
                 writer.text("Плановый период: " + DATE.format(p.periodStart()) + " — " + DATE.format(p.periodEnd()), 11);
                 writer.text("Статистика: " + DATE.format(c.periodStart()) + " — " + DATE.format(c.periodEnd()), 11);
-                writer.text("Источник: " + (c.source() == Source.BELSTAT ? "Белстат" : "Учебные данные"), 11);
+                writer.text("Источник: " + (c.source() == Source.BELSTAT ? "Белстат" : "Архивный набор без подтверждённого источника"), 11);
                 writer.text("Автор расчёта: " + p.author() + ". Сохранён: " + TIME.format(p.publishedAt()), 11);
                 writer.text("Сформирован: " + TIME.format(Instant.now()) + " (Минск). Методика: " + report.methodVersion(), 11);
                 writer.text("Результаты расчёта", 14);
