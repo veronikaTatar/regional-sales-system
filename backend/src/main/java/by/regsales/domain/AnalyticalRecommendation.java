@@ -34,6 +34,9 @@ public class AnalyticalRecommendation {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String recommendationText;
 
+    @Column(columnDefinition = "LONGTEXT")
+    private String abcSnapshot;
+
     @PrePersist
     void initializeTimestamp() {
         if (createdAt == null) createdAt = Instant.now();

@@ -51,7 +51,7 @@ public final class AnalyticsDtos {
     public record PublishInput(@NotNull @PositiveOrZero Long version, @NotNull @Valid Weights weights,
                                @NotBlank(message = "Добавьте вывод для менеджера")
                                @Size(max = 2000, message = "Комментарий должен содержать до 2000 символов")
-                               String recommendationText) {
+                               String recommendationText, @Valid AbcAnalysis.Period abcPeriod) {
         public PublishInput {
             if (recommendationText != null) recommendationText = recommendationText.strip();
         }
@@ -73,7 +73,7 @@ public final class AnalyticsDtos {
     public record Publication(Long planId, String regionName, LocalDate periodStart, LocalDate periodEnd,
                               Instant publishedAt, String author, Source source, BigDecimal index, String text) {}
 
-    public record Recommendation(Publication publication, BigDecimal sharePercent, BigDecimal priceAdjustmentPercent) {}
+    public record Recommendation(Publication publication, BigDecimal sharePercent, BigDecimal priceAdjustmentPercent, AbcAnalysis.Report abc) {}
 
     public record PublishedCalculation(Recommendation recommendation, Calculation calculation, String methodVersion) {}
 }

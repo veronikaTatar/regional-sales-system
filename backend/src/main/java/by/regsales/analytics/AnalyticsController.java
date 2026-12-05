@@ -34,6 +34,13 @@ public class AnalyticsController {
     private final BelstatCpiClient cpiClient;
     private final NbrbExchangeRates exchangeRates;
 
+    private final AbcAnalysis abc;
+
+    @GetMapping("/abc")
+    public AbcAnalysis.Report abc(@RequestParam Long regionId, @RequestParam LocalDate from, @RequestParam LocalDate to) {
+        return abc.report(regionId, new AbcAnalysis.Period(from, to));
+    }
+
     @GetMapping("/statistics")
     @PreAuthorize("hasRole('ANALYST')")
     public Statistics statistics(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodStart,

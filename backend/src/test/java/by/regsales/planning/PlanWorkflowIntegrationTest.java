@@ -134,6 +134,41 @@ class PlanWorkflowIntegrationTest {
         assertThat(shipments.count()).isEqualTo(before);
     }
 
+    @Test void abcUsesOnlyRegionalHistoryAndPublishesAnImmutableOptionalSnapshot() throws Exception {
+        var analyst = as(account(RoleCode.ANALYST));
+        var head = as(account(RoleCode.SALES_HEAD));
+        var manager = account(RoleCode.MANAGER);
+        var region = region("BY-HM");
+        assign(manager, region);
+        var product = product();
+        shipment(manager, region, product, "2025-10-01", "2", "5");
+        shipment(manager, region, product, "2025-12-31", "3", "5");
+        shipment(manager, region, product, "2026-01-01", "50", "5");
+        shipment(manager, region(), product, "2025-11-20", "90", "5");
+        var query = "/api/analytics/abc?regionId=" + region.getId() + "&from=2025-10-01&to=2025-12-31";
+        mvc.perform(get(query).with(analyst)).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(25));
+        mvc.perform(get(query).with(head)).andExpect(status().isOk());
+        mvc.perform(get(query).with(as(manager))).andExpect(status().isForbidden());
+
+        var parameters = parameters(region);
+        parameters.put("requestAnalysis", true);
+        parameters.put("managerId", manager.getId());
+        var created = read(write(post(PATH), head, parameters).andExpect(status().isCreated()));
+        var path = PATH + "/" + created.get("id").asLong();
+        var body = new HashMap<String, Object>();
+        body.put("version", version(created));
+        body.put("weights", Map.of("salary",40,"retail",40,"population",20));
+        body.put("recommendationText", "Рассмотреть товары класса A.");
+        body.put("abcPeriod", Map.of("from","2025-10-01","to","2026-01-01"));
+        write(put(path + "/analysis"), analyst, body).andExpect(status().isUnprocessableEntity());
+        body.put("abcPeriod", Map.of("from","2025-10-01","to","2025-12-31"));
+        write(put(path + "/analysis"), analyst, body).andExpect(status().isOk());
+        shipment(manager, region, product, "2025-12-31", "50", "5");
+        mvc.perform(get(path).with(as(manager))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recommendation.abc.total").value(25))
+                .andExpect(jsonPath("$.recommendation.abc.rows[0].grade").value("A"));
+    }
+
     @Test void oldSalesWaitingPlansMoveToAnalystWithoutSalesOrManagerAccess() throws Exception {
         var head = as(account(RoleCode.SALES_HEAD));
         var analyst = as(account(RoleCode.ANALYST));

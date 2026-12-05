@@ -21,7 +21,7 @@ class MySqlSchemaIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test void migrationsAndReferenceDataArePresent() {
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success=1", Integer.class)).isEqualTo(16);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success=1", Integer.class)).isEqualTo(17);
         assertThat(jdbc.queryForObject("SELECT unit FROM statistical_indicators WHERE code='NON_FOOD_CPI_MOM'", String.class)).isEqualTo("%");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM roles", Integer.class)).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM regions", Integer.class)).isEqualTo(7);

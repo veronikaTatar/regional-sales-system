@@ -1,3 +1,4 @@
+import type { AbcReport } from './AbcAnalysis'
 export interface Weights {
   salary: number
   retail: number
@@ -55,6 +56,7 @@ export interface Publication {
 }
 
 export interface Recommendation {
+  abc?: AbcReport | null
   publication: Publication
   sharePercent: number
   priceAdjustmentPercent: number

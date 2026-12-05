@@ -30,6 +30,7 @@ public class AnalyticsService {
     private final AnalyticalRecommendationRepository recommendations;
     private final RegionalPlanRepository plans;
     private final ObjectMapper json;
+    private final AbcAnalysis abc;
 
     public Statistics statistics(CalendarPeriod period) {
         return source.read(period.start(), period.end());
@@ -62,6 +63,9 @@ public class AnalyticsService {
         calculation.setInputSnapshot(writeSnapshot(estimate.calculation()));
 
         var recommendation = new AnalyticalRecommendation();
+        if (input.abcPeriod() != null) {
+            recommendation.setAbcSnapshot(writeSnapshot(abc.forPlan(plan, input.abcPeriod())));
+        }
         recommendation.setRegion(plan.getRegion());
         recommendation.setPurchasingPowerCalculation(calculations.save(calculation));
         recommendation.setAuthorUser(analyst);
@@ -90,7 +94,8 @@ public class AnalyticsService {
         var calculation = plan.getAnalyticalRecommendation().getPurchasingPowerCalculation();
         var snapshot = readSnapshot(calculation.getInputSnapshot());
         var estimate = estimate(plan, snapshot);
-        var view = new Recommendation(publication(plan, snapshot.source()), estimate.selected().sharePercent(), estimate.priceAdjustmentPercent());
+        var view = new Recommendation(publication(plan, snapshot.source()), estimate.selected().sharePercent(), estimate.priceAdjustmentPercent(),
+                readAbc(plan.getAnalyticalRecommendation().getAbcSnapshot()));
         return new PublishedCalculation(view, snapshot, calculation.getMethodVersion());
     }
 
@@ -113,7 +118,16 @@ public class AnalyticsService {
                 recommendation.getPurchasingPowerCalculation().getIndexValue(), recommendation.getRecommendationText());
     }
 
-    private String writeSnapshot(Calculation calculation) {
+    private AbcAnalysis.Report readAbc(String snapshot) {
+        if (snapshot == null) return null;
+        try {
+            return json.readValue(snapshot, AbcAnalysis.Report.class);
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("Не удалось прочитать сохранённый ABC-анализ", error);
+        }
+    }
+
+    private String writeSnapshot(Object calculation) {
         try {
             return json.writeValueAsString(calculation);
         } catch (JsonProcessingException error) {

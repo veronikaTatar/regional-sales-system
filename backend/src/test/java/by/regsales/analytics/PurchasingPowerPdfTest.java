@@ -22,7 +22,7 @@ class PurchasingPowerPdfTest {
                         new BigDecimal("0.9"),new BigDecimal("97.33")));
         var calculation = new Calculation(Source.BELSTAT,LocalDate.of(2025,1,1),LocalDate.of(2025,12,31),null,
                 new Weights(new BigDecimal("40"),new BigDecimal("40"),new BigDecimal("20")),new BigDecimal("0.5"),rows);
-        var report = new PublishedCalculation(new Recommendation(publication,new BigDecimal("2.67"),new BigDecimal("-2.22")),calculation,"weighted-v1");
+        var report = new PublishedCalculation(new Recommendation(publication,new BigDecimal("2.67"),new BigDecimal("-2.22"),null),calculation,"weighted-v1");
         byte[] bytes = new PurchasingPowerPdf().render(report);
         try (var document = Loader.loadPDF(bytes)) {
             assertThat(document.getNumberOfPages()).isGreaterThan(1);

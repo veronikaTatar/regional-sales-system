@@ -1,3 +1,4 @@
+import { AbcResult } from './AbcAnalysis'
 import { Link } from 'react-router-dom'
 import type { Calculation, Recommendation, StatisticsSource } from './types'
 
@@ -66,6 +67,7 @@ export function PlanRecommendation({ recommendation, linkToCalculation = false }
     <p className="analysis-author">{publication.author} · {publicationDate.format(new Date(publication.publishedAt))}</p>
     <AnalysisMetrics index={publication.index} share={sharePercent} adjustment={priceAdjustmentPercent}/>
     <p className="plan-comment">{publication.text}</p>
+    {recommendation.abc && <details><summary>ABC-анализ к рекомендации</summary><AbcResult report={recommendation.abc}/></details>}
     {linkToCalculation && <Link className="text-button analysis-detail-link" to={'/analytics?plan=' + publication.planId}>Открыть сравнение регионов</Link>}
   </section>
 }

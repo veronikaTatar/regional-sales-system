@@ -41,6 +41,14 @@ public interface ShipmentRepository extends JpaRepository<Shipment, Long>, JpaSp
             """)
     List<MonthlyTotal> summarize(Long regionId, Long productId, LocalDate from, LocalDate to);
 
+    @Query("""
+            select new by.regsales.analytics.AbcAnalysis$Sales(p.id, p.sku, p.name, p.active, sum(s.totalAmount))
+            from Shipment s join s.product p
+            where s.region.id = :regionId and s.shipmentDate between :from and :to
+            group by p.id, p.sku, p.name, p.active
+            """)
+    List<by.regsales.analytics.AbcAnalysis.Sales> abcSales(Long regionId, LocalDate from, LocalDate to);
+
     interface MonthlyTotal extends ProductTotal {
         int getShipmentYear();
         int getShipmentMonth();

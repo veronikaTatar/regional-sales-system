@@ -1,3 +1,5 @@
+import { AbcAnalysis, priorities, type AbcPeriod } from './AbcAnalysis'
+import { formatPeriod } from '../plans/planFormat'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Calculator, Send } from 'lucide-react'
@@ -22,6 +24,8 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
 }) {
   const [weights, setWeights] = useState({ salary: '40', retail: '40', population: '20' })
   const [estimate, setEstimate] = useState<Estimate | null>(null)
+  const [abcPeriod, setAbcPeriod] = useState<AbcPeriod | null>(null)
+  const [insertedText, setInsertedText] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState<AnalysisAction | null>(null)
   const [error, setError] = useState<{ action: AnalysisAction; message: string; stale?: boolean } | null>(null)
@@ -56,7 +60,7 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
         setEstimate(await api<Estimate>(path + '/preview', { method: 'POST', body: JSON.stringify(body) }))
       } else {
         const updated = await api<PlanSummary>(path, {
-          method: 'PUT', body: JSON.stringify({ ...body, recommendationText: note.trim() }),
+          method: 'PUT', body: JSON.stringify({ ...body, abcPeriod, recommendationText: note.trim() }),
         })
         await onSaved(updated)
       }
@@ -95,6 +99,21 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
         </div>
       </form>
     </section>
+      <AbcAnalysis region={{ id: plan.regionId, name: plan.regionName }} planStart={plan.periodStart} onInclude={report => {
+        const skus = priorities(report)
+        const summary = 'ABC-анализ за ' + formatPeriod(report.period.from, report.period.to) + '. ' +
+          (skus.length ? 'При формировании плана рассмотреть активные товары класса A: ' + skus.slice(0, 5).join(', ') + '.' : 'В классе A нет активных товаров.')
+        const original = insertedText && note.endsWith(insertedText) ? note.slice(0, -insertedText.length) : note
+        const revised = [original.trim(), summary].filter(Boolean).join('\n')
+        if (revised.length > 2000) {
+          setError({ action: 'publish', message: 'Сократите рекомендацию, чтобы добавить обоснование ABC.' })
+          return
+        }
+        setNote(revised)
+        setInsertedText(summary)
+        setAbcPeriod(report.period)
+        setError(null)
+      }}/>
     {estimate && <>
       <section className="panel plan-parameters analysis-section" aria-label="Результат расчёта по региону плана">
         <div className="plan-parameters-heading"><h2>{plan.regionName}</h2></div>
@@ -119,6 +138,8 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
             <textarea className="product-description" name="recommendationText" placeholder="Укажите, по каким товарам стоит изменить объём или цену"
               rows={4} maxLength={2000} required value={note} onChange={event => setNote(event.target.value)} disabled={busy !== null || stale}/>
           </label>
+          {abcPeriod && <p>Приложен ABC-анализ за {formatPeriod(abcPeriod.from, abcPeriod.to)}. <button type="button" className="text-button"
+            onClick={() => setAbcPeriod(null)}>Убрать приложение</button></p>}
           {error?.action === 'publish' && errorAlert}
           <div className="analysis-actions analysis-actions-end">
             <button type="submit" className="button button-primary" disabled={busy !== null || stale}>
