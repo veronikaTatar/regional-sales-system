@@ -59,6 +59,7 @@ export function ShipmentsPage() {
   const [pageSize, setPageSize] = useState(defaultCatalogPageSize)
   const [dialog, setDialog] = useState<'create' | 'import' | null>(null)
   const [notice, setNotice] = useState('')
+  const [noticeKind, setNoticeKind] = useState<'success' | 'warning' | 'error' | 'info'>('success')
 
   useEffect(() => {
     const query = search.trim()
@@ -110,6 +111,7 @@ export function ShipmentsPage() {
   }
 
   function onSaved(shipment: Shipment) {
+    setNoticeKind('success')
     setNotice(shipment.referenceNumber
       ? 'Отгрузка «' + shipment.referenceNumber + '» зарегистрирована.'
       : 'Отгрузка зарегистрирована.')
@@ -118,8 +120,22 @@ export function ShipmentsPage() {
   }
 
   function onImported(result: ShipmentImportResult) {
-    setNotice('Импорт завершён. Добавлено ' + result.created + ' · уже в журнале ' + result.unchanged
-      + ' · вне назначений ' + result.skipped + '.')
+    if (result.skipped > 0 && result.created === 0 && result.unchanged === 0) {
+      setNoticeKind('error')
+      setNotice('Отгрузки не добавлены: у вас нет действующего назначения на регионы из файла. '
+        + 'Пропущено строк: ' + result.skipped + '. Обратитесь к администратору для назначения нужного региона и повторите импорт.')
+    } else if (result.skipped > 0) {
+      setNoticeKind('warning')
+      setNotice('Импорт выполнен частично. Добавлено: ' + result.created + '. Уже в журнале: ' + result.unchanged
+        + '. Пропущено строк: ' + result.skipped + ' — у вас нет действующего назначения на их регионы. '
+        + 'Для загрузки этих строк обратитесь к администратору и повторите импорт.')
+    } else if (result.created === 0 && result.unchanged > 0) {
+      setNoticeKind('info')
+      setNotice('Новых отгрузок нет. Все строки файла уже есть в журнале: ' + result.unchanged + '.')
+    } else {
+      setNoticeKind('success')
+      setNotice('Импорт завершён. Добавлено отгрузок: ' + result.created + '. Уже в журнале: ' + result.unchanged + '.')
+    }
     setDialog(null)
     void journal.refresh()
   }
@@ -146,7 +162,8 @@ export function ShipmentsPage() {
     {options.error && <div className="alert alert-error" role="alert">
       {options.error}<button className="text-button" type="button" onClick={() => void options.refresh()}>Повторить</button>
     </div>}
-    {notice && <p className="alert admin-success" role="status">{notice}</p>}
+    {notice && <p className={'alert ' + ({ success: 'admin-success', warning: 'shipment-import-warning', error: 'alert-error', info: 'shipment-import-info' }[noticeKind])}
+      role={noticeKind === 'error' || noticeKind === 'warning' ? 'alert' : 'status'}>{notice}</p>}
     {error && <div className="alert alert-error" role="alert">
       {error}{!invalidPeriod && <button className="text-button" type="button" onClick={() => void journal.refresh()}>Повторить</button>}
     </div>}

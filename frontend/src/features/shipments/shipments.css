@@ -71,3 +71,15 @@
   background: #edf7f2;
   color: var(--teal);
 }
+
+.alert.shipment-import-warning {
+  background: #fff8e8;
+  border: 1px solid #ead6a2;
+  color: #76551b;
+}
+
+.alert.shipment-import-info {
+  background: #f0f5fa;
+  border: 1px solid #d5e1ec;
+  color: #36566e;
+}
