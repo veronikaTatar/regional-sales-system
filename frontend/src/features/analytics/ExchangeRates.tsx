@@ -2,6 +2,7 @@ import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import { Loading } from '../../components/Loading'
 import { useResource } from '../../hooks/useResource'
+import { convertToByn } from './currencyConversion'
 
 interface DailyRates {
   date: string
@@ -58,6 +59,38 @@ export function ExchangeRates() {
           </tr>)}</tbody>
         </table>
       </div>
+      <CurrencyConverter key={day.date} day={day}/>
     </> : <p className="analysis-method-note analysis-inline-note">На выбранную дату курсы USD, EUR, CNY и RUB недоступны.</p>)}
   </section>
+}
+
+function CurrencyConverter({ day }: { day: DailyRates }) {
+  const [amount, setAmount] = useState('')
+  const [currency, setCurrency] = useState(day.rates.find(rate => rate.currencyCode === 'USD')?.currencyCode ?? day.rates[0].currencyCode)
+  const selected = day.rates.find(rate => rate.currencyCode === currency)!
+  const result = convertToByn(amount, selected.rateByn, selected.units)
+  const invalid = amount.trim() !== '' && result === null
+  return <div className="plan-parameters analysis-section" aria-labelledby="currency-converter-heading">
+    <h3 id="currency-converter-heading">Пересчёт стоимости продукции</h3>
+    <p className="analysis-method-note">По официальному курсу на {day.date.split('-').reverse().join('.')}.</p>
+    <div className="analysis-actions">
+      <label className="admin-field">Стоимость в иностранной валюте
+        <input type="text" inputMode="decimal" maxLength={15} value={amount} placeholder="Например, 100,00"
+          aria-invalid={invalid} aria-describedby={invalid ? 'conversion-error' : undefined}
+          onChange={event => setAmount(event.target.value)}/>
+      </label>
+      <label className="admin-field">Валюта
+        <select value={currency} onChange={event => setCurrency(event.target.value)}>
+          {day.rates.map(rate => <option key={rate.currencyCode} value={rate.currencyCode}>{rate.currencyCode} — {rate.currencyName}</option>)}
+        </select>
+      </label>
+    </div>
+    <p className="analysis-method-note">{rateFormat.format(selected.rateByn)} BYN за {selected.units} {selected.currencyCode}.
+      {' '}Курс за единицу: {rateFormat.format(selected.rateByn / selected.units)} BYN.</p>
+    {invalid && <p id="conversion-error" className="alert alert-error" role="alert">Введите неотрицательную стоимость: до 12 цифр и до двух знаков после запятой.</p>}
+    <p>Стоимость в белорусских рублях: <output aria-live="polite" aria-label="Стоимость в белорусских рублях">
+      <strong>{result === null ? '—' : result.replace('.', ',')} BYN</strong>
+    </output></p>
+    <p className="analysis-method-note">Стоимость × официальный курс ÷ количество единиц валюты. Результат округляется до копеек. Пересчёт справочный; цены каталога и планов задаются отдельно.</p>
+  </div>
 }
