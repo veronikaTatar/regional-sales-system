@@ -13,7 +13,7 @@ export function PlanPeriodSelect({ rows, value, onChange }: {
   return <label className="admin-field">Период плана
     <select value={value} onChange={event => onChange(event.target.value)}>
       <option value="">Все периоды</option>
-      {[...periods.keys()].sort().reverse().map(period => <option key={period} value={period}>{periods.get(period)}</option>)}
+      {[...periods.keys()].sort().map(period => <option key={period} value={period}>{periods.get(period)}</option>)}
     </select>
   </label>
 }
