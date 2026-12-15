@@ -193,6 +193,33 @@ class UserAdministrationIntegrationTest {
 
     private record UserTokens(long id, String login, String token) {}
 
+    @Test
+    void invalidAccountFieldsAreRejectedEvenWhenClientValidationIsBypassed() throws Exception {
+        var admin = signInAs(RoleCode.ADMIN);
+        var login = uniqueLogin();
+        var input = new java.util.HashMap<>(newAccount(login, RoleCode.MANAGER));
+        input.put("fullName", "44");
+        input.put("login", "44");
+        input.put("email", "4");
+        input.put("password", "1");
+        write(post("/api/users").header("Authorization", "Bearer " + admin.token()), input)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.fullName").exists())
+                .andExpect(jsonPath("$.fieldErrors.login").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.password").exists());
+        assertThat(users.findByLogin("44")).isEmpty();
+
+        input = new java.util.HashMap<>(newAccount(login, RoleCode.MANAGER));
+        input.put("fullName", "Анна-Мария П.");
+        var created = write(post("/api/users").header("Authorization", "Bearer " + admin.token()), input)
+                .andExpect(status().isCreated()).andReturn();
+        var id = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        write(patch("/api/users/" + id).header("Authorization", "Bearer " + admin.token()), Map.of("fullName", "---"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.fullName").exists());
+        assertThat(users.findById(id).orElseThrow().getFullName()).isEqualTo("Анна-Мария П.");
+    }
+
     private UserTokens signInAs(RoleCode role) throws Exception {
         var login = uniqueLogin();
         var user = new AppUser();

@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Plus } from 'lucide-react'
@@ -44,6 +45,7 @@ export function RegionAssignmentsDialog({ account, onClose }: { account: Managed
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = new FormData(event.currentTarget)
     const body = {
       regionId: Number(form.get('regionId')),
@@ -135,7 +137,7 @@ export function RegionAssignmentsDialog({ account, onClose }: { account: Managed
           </ul>
         )}
         {draft ? (
-          <form className="admin-form assignment-form" onSubmit={event => void save(event)}>
+          <ValidatedForm className="admin-form assignment-form" onSubmit={event => void save(event)}>
             <h3>{existing ? 'Изменить назначение' : 'Назначить регион'}</h3>
             <fieldset className="admin-form-grid" disabled={busy}>
               <label className="admin-field admin-field-wide">
@@ -171,7 +173,7 @@ export function RegionAssignmentsDialog({ account, onClose }: { account: Managed
               <button type="button" className="button button-secondary" onClick={() => openEditor(null)} disabled={busy}>Отмена</button>
               <button type="submit" className="button button-primary" disabled={busy}>{busy ? 'Сохраняем…' : 'Сохранить назначение'}</button>
             </footer>
-          </form>
+          </ValidatedForm>
         ) : (
           <footer className="admin-dialog-actions">
             <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>Готово</button>

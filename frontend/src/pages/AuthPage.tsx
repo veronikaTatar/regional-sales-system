@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../components/ValidatedForm'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, Check, Eye, EyeOff, ShieldCheck } from 'lucide-react'
@@ -59,11 +60,11 @@ export function AuthPage() {
         <h2>С возвращением</h2>
         <p className="auth-intro">Войдите, чтобы продолжить работу с системой.</p>
         {(error || googleFailed || startupError) && <div className="alert alert-error" role="alert">{error || (googleFailed ? 'Не удалось войти через Google. Используйте логин и пароль учётной записи, созданной администратором.' : startupError)}</div>}
-        <form onSubmit={event => void submit(event)}>
+        <ValidatedForm onSubmit={event => void submit(event)}>
           <label>Логин<input name="login" placeholder="Введите логин" autoComplete="username" required minLength={1} maxLength={60} title="Латинские буквы, цифры, точка, дефис и подчёркивание" disabled={busy}/>{fields.login && <small className="field-error">{fields.login}</small>}</label>
           <label>Пароль<div className="password-input"><input name="password" type={visible ? 'text' : 'password'} placeholder="Введите пароль" autoComplete="current-password" required minLength={1} maxLength={72} disabled={busy}/><button type="button" aria-label={visible ? 'Скрыть пароль' : 'Показать пароль'} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button></div>{fields.password && <small className="field-error">{fields.password}</small>}</label>
           <button className="button button-primary auth-submit" disabled={busy} type="submit">{busy ? <><span className="spinner small"/>Входим…</> : <>Войти в систему<ArrowRight size={18}/></>}</button>
-        </form>
+        </ValidatedForm>
         <p className="form-note">Для получения учётной записи обратитесь к администратору.</p>
         <div className="divider"><span>или продолжить с</span></div>
         <button className="button google-button" type="button" disabled={!google || busy} onClick={() => window.location.assign('/oauth2/authorization/google')}><GoogleMark/>Google</button>

@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import { Loading } from '../../components/Loading'
 import { useResource } from '../../hooks/useResource'
@@ -45,7 +46,7 @@ function AbcFilters({ regions, region, planStart, onInclude }: Props & { regions
   const [query, setQuery] = useState('')
   return <section className="panel plan-parameters analysis-section" aria-label="ABC-анализ ассортимента">
     <h2>ABC-анализ ассортимента</h2>
-    <form className="shipment-analysis-fields" onSubmit={event => {
+    <ValidatedForm className="shipment-analysis-fields" onSubmit={event => {
       event.preventDefault()
       setQuery(new URLSearchParams({ regionId, ...period }).toString())
     }}>
@@ -53,12 +54,12 @@ function AbcFilters({ regions, region, planStart, onInclude }: Props & { regions
         <select required value={regionId} onChange={event => { setRegionId(event.target.value); setQuery('') }}>
           {regions.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
         </select></label>}
-      <label className="admin-field">Дата с<input type="date" required value={period.from} max={max}
+      <label className="admin-field">Дата с<input name="from" type="date" min="1000-01-01" required value={period.from} max={max}
         onChange={event => { setPeriod({ ...period, from: event.target.value }); setQuery('') }}/></label>
-      <label className="admin-field">Дата по<input type="date" required value={period.to} min={period.from} max={max}
+      <label className="admin-field">Дата по<input name="to" type="date" required value={period.to} min={period.from} max={max}
         onChange={event => { setPeriod({ ...period, to: event.target.value }); setQuery('') }}/></label>
       <button className="button button-primary">Рассчитать ABC</button>
-    </form>
+    </ValidatedForm>
     {query && <LoadedResult key={query} query={query} onInclude={onInclude}/>}
   </section>
 }

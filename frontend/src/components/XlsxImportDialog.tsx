@@ -1,3 +1,4 @@
+import { ValidatedForm } from './ValidatedForm'
 import { useState } from 'react'
 import { api, ApiError } from '../api/client'
 import { AdminDialog } from '../features/administration/AdminDialog'
@@ -45,6 +46,10 @@ export function XlsxImportDialog<Result>({ options, onClose, onImported }: {
       setError('Размер файла должен быть не более 1 МБ.')
       return
     }
+    if (files.some(file => file.size === 0)) {
+      setError('Выбран пустой файл.')
+      return
+    }
 
     const form = new FormData()
     for (const file of files) form.append(uploadField, file)
@@ -66,7 +71,7 @@ export function XlsxImportDialog<Result>({ options, onClose, onImported }: {
   const errors = Object.entries(issues).sort(([left], [right]) => left.localeCompare(right, 'ru', { numeric: true }))
   return (
     <AdminDialog title={options.title} busy={busy} onClose={onClose}>
-      <form className="admin-form" onSubmit={event => {
+      <ValidatedForm className="admin-form" onSubmit={event => {
         event.preventDefault()
         if (!replacementToken && !busy) void upload()
       }}>
@@ -110,7 +115,7 @@ export function XlsxImportDialog<Result>({ options, onClose, onImported }: {
             </button>
           )}
         </footer>
-      </form>
+      </ValidatedForm>
     </AdminDialog>
   )
 }

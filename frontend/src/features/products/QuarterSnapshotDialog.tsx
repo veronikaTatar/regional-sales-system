@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
@@ -20,6 +21,7 @@ export function QuarterSnapshotDialog({ onClose, onSaved }: {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = new FormData(event.currentTarget)
     setBusy(true)
     setError('')
@@ -40,7 +42,7 @@ export function QuarterSnapshotDialog({ onClose, onSaved }: {
 
   return (
     <AdminDialog title="Сохранить цены за квартал" busy={busy} onClose={onClose}>
-      <form className="admin-form" onSubmit={event => void save(event)}>
+      <ValidatedForm className="admin-form" onSubmit={event => void save(event)}>
         {error && (
           <div className="alert alert-error" role="alert">
             {error}
@@ -72,7 +74,7 @@ export function QuarterSnapshotDialog({ onClose, onSaved }: {
             {busy ? 'Сохраняем…' : 'Сохранить цены'}
           </button>
         </footer>
-      </form>
+      </ValidatedForm>
     </AdminDialog>
   )
 }

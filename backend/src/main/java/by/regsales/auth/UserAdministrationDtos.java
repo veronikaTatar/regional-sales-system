@@ -19,14 +19,16 @@ public final class UserAdministrationDtos {
     public record UserCreate(
             @NotBlank @Pattern(regexp = LOGIN_PATTERN, message = LOGIN_MESSAGE) String login,
             @NotBlank @Email(message = EMAIL_MESSAGE) @Size(max = 254) String email,
-            @NotBlank @Size(min = 2, max = 150, message = NAME_MESSAGE) String fullName,
+            @NotBlank @Size(min = 2, max = 150, message = NAME_MESSAGE)
+            @Pattern(regexp = NAME_PATTERN, message = NAME_FORMAT_MESSAGE) String fullName,
             @NotBlank @Size(min = 8, max = 72, message = PASSWORD_MESSAGE) String password,
             @NotNull(message = "Выберите роль") RoleCode role) {}
 
     public record UserPatch(
             @Pattern(regexp = LOGIN_PATTERN, message = LOGIN_MESSAGE) String login,
             @Email(message = EMAIL_MESSAGE) @Size(min = 1, max = 254, message = EMAIL_MESSAGE) String email,
-            @Size(min = 2, max = 150, message = NAME_MESSAGE) String fullName,
+            @Size(min = 2, max = 150, message = NAME_MESSAGE)
+            @Pattern(regexp = NAME_PATTERN, message = NAME_FORMAT_MESSAGE) String fullName,
             @Size(min = 8, max = 72, message = PASSWORD_MESSAGE) String password,
             RoleCode role,
             Boolean active) {}

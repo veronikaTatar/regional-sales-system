@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loading } from '../../components/Loading'
@@ -69,7 +70,7 @@ export function ShipmentAnalysis({ region }: {
   const error = options.error || summary.error
 
   return <section aria-label={region ? 'Отгрузки региона' : 'Анализ отгрузок'}>
-    <form className="panel plan-parameters analysis-section shipment-analysis-filters" onSubmit={event => {
+    <ValidatedForm className="panel plan-parameters analysis-section shipment-analysis-filters" onSubmit={event => {
       event.preventDefault()
       if (!invalidPeriod) setApplied({ ...filters })
     }}>
@@ -88,17 +89,17 @@ export function ShipmentAnalysis({ region }: {
           </select>
         </label>
         <label className="admin-field">Дата с
-          <input type="date" value={filters.from} required={Boolean(region)}
+          <input name="from" type="date" min="1000-01-01" value={filters.from} required={Boolean(region)}
             onChange={event => setFilters({ ...filters, from: event.target.value })}/>
         </label>
         <label className="admin-field">Дата по
-          <input type="date" value={filters.to} required={Boolean(region)}
+          <input name="to" type="date" min="1000-01-01" value={filters.to} required={Boolean(region)}
             onChange={event => setFilters({ ...filters, to: event.target.value })}/>
         </label>
         <button className="button button-primary" type="submit" disabled={invalidPeriod}>Показать</button>
       </div>
       {invalidPeriod && <p className="alert alert-error" role="alert">Дата окончания должна быть не раньше даты начала.</p>}
-    </form>
+    </ValidatedForm>
     {error ? <div className="alert alert-error" role="alert">{error} <button type="button" className="text-button"
       onClick={() => void (options.error ? options.refresh() : summary.refresh())}>Повторить</button></div>
       : options.loading || summary.loading ? <Loading label="Сводим отгрузки…"/>

@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../../api/client'
@@ -41,7 +42,7 @@ export function ChangePasswordForm() {
     <p className="form-note">{hasPassword
       ? 'Введите текущий пароль и задайте новый. После сохранения остальные сеансы будут завершены, а вы останетесь в системе.'
       : 'Вы вошли через Google. Установите пароль, чтобы также входить по логину. Вход через Google сохранится.'}</p>
-    <form onSubmit={submit}>
+    <ValidatedForm onSubmit={submit}>
       <input type="text" name="username" autoComplete="username" value={user.login} readOnly hidden/>
       {hasPassword && <div className="password-field"><label htmlFor="current-password">Текущий пароль</label>
         <input id="current-password" name="currentPassword" type="password" autoComplete="current-password"
@@ -65,6 +66,6 @@ export function ChangePasswordForm() {
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {success && <div className="password-success" role="status">Пароль сохранён. Остальные сеансы завершены.</div>}
       <button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Сохранение…' : 'Сохранить пароль'}</button>
-    </form>
+    </ValidatedForm>
   </section>
 }

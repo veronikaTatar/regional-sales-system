@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import type { FocusEvent, FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
@@ -84,7 +85,7 @@ export function PlanEditor({ detail, onClose, onSaved }: {
 
   return (
     <AdminDialog title={plan ? 'Параметры задания' : 'Новый региональный план'} busy={busy} onClose={onClose}>
-      <form className="admin-form" onSubmit={event => void save(event)}>
+      <ValidatedForm className="admin-form" onSubmit={event => void save(event)}>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         {options.error && <div className="alert alert-error" role="alert">
           {options.error}<button type="button" className="text-button" onClick={() => void options.refresh()}>Повторить</button>
@@ -157,7 +158,7 @@ export function PlanEditor({ detail, onClose, onSaved }: {
             Передать на анализ
           </button>}
         </footer>
-      </form>
+      </ValidatedForm>
     </AdminDialog>
   )
 }

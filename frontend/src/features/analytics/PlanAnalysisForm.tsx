@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { WeightSensitivity } from './WeightSensitivity'
 import { AbcAnalysis, priorities, type AbcPeriod } from './AbcAnalysis'
 import { formatPeriod } from '../plans/planFormat'
@@ -80,7 +81,7 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
   return <>
     <section className="panel plan-parameters analysis-section" aria-labelledby="analysis-form-title">
       <div className="plan-parameters-heading"><h2 id="analysis-form-title">Расчёт покупательной способности</h2></div>
-      <form className="analysis-form" noValidate onSubmit={event => void save(event, 'preview')}>
+      <ValidatedForm className="analysis-form" noValidate onSubmit={event => void save(event, 'preview')}>
         <p className="plan-comment">Веса расчёта: зарплата — {weights.salary} %, товарооборот на жителя — {weights.retail} %, население — {weights.population} %.</p>
         <details className="analysis-details"><summary>Дополнительные параметры методики</summary>
         <fieldset className="analysis-weights" disabled={busy !== null || stale}>
@@ -101,7 +102,7 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
             <Calculator size={16} aria-hidden="true"/>{busy === 'preview' ? 'Рассчитываем…' : 'Рассчитать индекс'}
           </button>
         </div>
-      </form>
+      </ValidatedForm>
       <WeightSensitivity key={values.join('/')} path={path} version={plan.version} regionId={plan.regionId}
         disabled={!valid || stale || busy !== null} weights={{salary: Number(values[0]), retail: Number(values[1]), population: Number(values[2])}}/>
     </section>
@@ -127,7 +128,7 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
       </section>
       <AnalysisRanking calculation={estimate.calculation} selectedRegionId={plan.regionId}/>
       <section className="panel plan-parameters analysis-section" aria-label="Подготовка рекомендации">
-        <form className="analysis-form" onSubmit={event => void save(event, 'publish')}>
+        <ValidatedForm className="analysis-form" onSubmit={event => void save(event, 'publish')}>
           <label className="admin-field">
             Заготовка рекомендации
             <select defaultValue="" onChange={event => {
@@ -152,7 +153,7 @@ export function PlanAnalysisForm({ plan, onSaved, onReload }: {
               <Send size={16} aria-hidden="true"/>{busy === 'publish' ? 'Передаём…' : 'Сохранить и передать менеджеру'}
             </button>
           </div>
-        </form>
+        </ValidatedForm>
       </section>
     </>}
   </>

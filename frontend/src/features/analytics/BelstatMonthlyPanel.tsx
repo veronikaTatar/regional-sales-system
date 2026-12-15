@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { api } from '../../api/client'
@@ -52,16 +53,16 @@ export function BelstatMonthlyPanel<Month extends PublishedMonth>({ id, title, e
 
   return <section id={id} tabIndex={-1} className="panel plan-parameters analysis-section statistics-section" aria-labelledby={`${id}-heading`}>
     <div className="plan-parameters-heading"><h2 id={`${id}-heading`}>{title}</h2></div>
-    <form onSubmit={event => void sync(event)} className="analysis-form">
+    <ValidatedForm onSubmit={event => void sync(event)} className="analysis-form">
       <div className="analysis-actions">
         <label className="admin-field statistics-year">Год публикаций
-          <input name="year" type="number" min="2000" max="2099" placeholder="Последний доступный" disabled={busy}/>
+          <input name="year" type="number" min="2000" max={new Date().getFullYear()} placeholder="Последний доступный" disabled={busy}/>
         </label>
         <button type="submit" className="button button-primary" disabled={busy}>
           {busy ? 'Скачиваем выпуски…' : 'Скачать с Белстата'}
         </button>
       </div>
-    </form>
+    </ValidatedForm>
     {failure && <p className="alert alert-error" role="alert">{failure}</p>}
     {download && <div className="alert admin-success" role="status">
       Сохранено выпусков за {download.year} год — {download.months}

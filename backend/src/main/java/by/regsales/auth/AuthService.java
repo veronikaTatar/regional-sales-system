@@ -61,8 +61,11 @@ public class AuthService {
         var normalizedLogin = login == null ? null : login.toLowerCase(Locale.ROOT);
         var normalizedEmail = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
         var name = fullName == null ? null : fullName.strip();
-        if (name != null && name.length() < 2) {
+        if (name != null && (name.length() < 2 || name.length() > 150)) {
             throw fieldError("VALIDATION_ERROR", "fullName", AuthDtos.NAME_MESSAGE);
+        }
+        if (name != null && !name.matches(AuthDtos.NAME_PATTERN)) {
+            throw fieldError("VALIDATION_ERROR", "fullName", AuthDtos.NAME_FORMAT_MESSAGE);
         }
         if (normalizedEmail != null && normalizedEmail.length() > 254) {
             throw fieldError("VALIDATION_ERROR", "email", "Email должен содержать не более 254 символов");

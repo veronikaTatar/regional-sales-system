@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
@@ -24,16 +25,18 @@ export function PlanReviewDialog({ plan, decision, onClose, onSaved }: {
   const shortfall = decision === 'APPROVE' && plan.targetRevenue !== null
     ? planCents(plan.targetRevenue) - planCents(plan.plannedRevenue) : 0n
   const requiresReason = decision !== 'APPROVE' || shortfall > 0n
+  const reasonMessage = shortfall > 0n ? 'Укажите причину утверждения ниже цели' : decision === 'RETURN' ? 'Укажите, что нужно исправить' : 'Укажите причину отказа'
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = new FormData(event.currentTarget)
     const reviewComment = String(form.get('reviewComment')).trim()
     const reviewDecision = decision === 'RETURN' && form.get('recipient') === 'analyst' ? 'RETURN_ANALYSIS' : decision
     setError('')
     setFieldError('')
     if (requiresReason && !reviewComment) {
-      setFieldError(shortfall > 0n ? 'Укажите причину утверждения ниже цели' : decision === 'RETURN' ? 'Укажите, что нужно исправить' : 'Укажите причину отказа')
+      setFieldError(reasonMessage)
       return
     }
     setBusy(true)
@@ -53,7 +56,7 @@ export function PlanReviewDialog({ plan, decision, onClose, onSaved }: {
   return (
     <AdminDialog title={labels.title} description={plan.regionName}
       busy={busy} onClose={onClose}>
-      <form className="admin-form" onSubmit={event => void save(event)}>
+      <ValidatedForm className="admin-form" onSubmit={event => void save(event)}>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         {decision === 'RETURN' && <label className="admin-field">
           Ответственный за доработку
@@ -66,7 +69,7 @@ export function PlanReviewDialog({ plan, decision, onClose, onSaved }: {
         <label className="admin-field">
           {shortfall > 0n ? 'Обоснование утверждения плана ниже цели' : labels.comment}
           <textarea name="reviewComment" rows={4} className="product-description" maxLength={2000} required={requiresReason}
-            disabled={busy} aria-invalid={!!fieldError}/>
+            data-required-error={reasonMessage} disabled={busy} aria-invalid={!!fieldError}/>
           {fieldError && <small className="field-error">{fieldError}</small>}
         </label>
         <footer className="admin-dialog-actions">
@@ -75,7 +78,7 @@ export function PlanReviewDialog({ plan, decision, onClose, onSaved }: {
             {busy ? 'Сохраняем…' : labels.action}
           </button>
         </footer>
-      </form>
+      </ValidatedForm>
     </AdminDialog>
   )
 }

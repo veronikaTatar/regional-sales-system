@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
@@ -40,6 +41,7 @@ export function ShipmentEditor({ options, onClose, onSaved }: {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = new FormData(event.currentTarget)
     const unitPrice = String(form.get('unitPrice')).trim().replace(',', '.')
     const issues: Record<string, string> = {}
@@ -76,7 +78,7 @@ export function ShipmentEditor({ options, onClose, onSaved }: {
 
   return (
     <AdminDialog title="Новая отгрузка" busy={busy} onClose={onClose}>
-      <form className="admin-form" onSubmit={event => void save(event)}>
+      <ValidatedForm className="admin-form" onSubmit={event => void save(event)}>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <fieldset className="admin-form-grid" disabled={busy}>
           <label className="admin-field">
@@ -152,7 +154,7 @@ export function ShipmentEditor({ options, onClose, onSaved }: {
             {busy ? 'Сохраняем…' : 'Зарегистрировать'}
           </button>
         </footer>
-      </form>
+      </ValidatedForm>
     </AdminDialog>
   )
 }

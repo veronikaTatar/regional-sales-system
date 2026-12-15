@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import { Loading } from '../../components/Loading'
 import { useResource } from '../../hooks/useResource'
@@ -22,7 +23,7 @@ export function ExchangeRates() {
 
   return <section id="nbrb-rates" tabIndex={-1} className="panel plan-parameters analysis-section statistics-section" aria-labelledby="nbrb-rates-heading">
     <div className="plan-parameters-heading"><h2 id="nbrb-rates-heading">Официальные курсы валют Нацбанка за 2026 год</h2></div>
-    <form className="analysis-form" onSubmit={event => {
+    <ValidatedForm className="analysis-form" onSubmit={event => {
       event.preventDefault()
       if (selectedDate === date) void rates.refresh()
       else setDate(selectedDate)
@@ -34,7 +35,7 @@ export function ExchangeRates() {
         </label>
         <button type="submit" className="button button-primary">Показать курсы</button>
       </div>
-    </form>
+    </ValidatedForm>
     {rates.loading && <Loading label="Загружаем курсы Нацбанка…"/>}
     {rates.error && <div className="alert alert-error" role="alert">{rates.error}
       <button type="button" className="text-button" onClick={() => void rates.refresh()}>Повторить</button>

@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { PlanEconomics } from './PlanEconomics'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -65,7 +66,7 @@ export function PlanItemsEditor({ detail, onSaved, onReload }: {
     })
     setError('')
     setFields(issues)
-    if (!submit && Object.keys(issues).length) return
+    if (Object.keys(issues).length) return
 
     setBusy(submit ? 'review' : 'save')
     try {
@@ -89,7 +90,7 @@ export function PlanItemsEditor({ detail, onSaved, onReload }: {
   }
 
   return (
-    <form className="plan-items-form" onSubmit={event => void save(event)}>
+    <ValidatedForm className="plan-items-form" onSubmit={event => void save(event)}>
       <div className="plan-section-top">
         <h2>Позиции плана</h2>
         <div className="plan-item-picker">
@@ -188,6 +189,6 @@ export function PlanItemsEditor({ detail, onSaved, onReload }: {
           </button>
         </div>
       </footer>
-    </form>
+    </ValidatedForm>
   )
 }

@@ -4,6 +4,7 @@ import { api, ApiError } from '../../api/client'
 import type { Role } from '../../types'
 import { AdminDialog } from './AdminDialog'
 import type { ManagedUser, RoleOption } from './types'
+import { fullNameError, passwordError } from './accountValidation'
 
 interface Props {
   account: ManagedUser | null
@@ -21,17 +22,31 @@ export function UserEditor({ account, roles, self, onClose, onSaved }: Props) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = new FormData(event.currentTarget)
-    const fullName = String(form.get('fullName'))
-    const login = String(form.get('login'))
-    const email = String(form.get('email'))
+    const fullName = String(form.get('fullName')).trim()
+    const login = String(form.get('login')).trim()
+    const email = String(form.get('email')).trim()
     const role = self ? account?.role : form.get('role') as Role
     const password = changePassword ? String(form.get('password')) : undefined
     setError('')
     setFieldErrors({})
 
-    if (changePassword && password !== form.get('confirmPassword')) {
-      setFieldErrors({ confirmPassword: 'Пароли не совпадают' })
+    const issues: Record<string, string> = {}
+    const nameIssue = fullNameError(fullName)
+    if (nameIssue) issues.fullName = nameIssue
+    if (!/^[a-zA-Z0-9._-]{3,60}$/.test(login)) issues.login = 'Логин: 3–60 латинских букв, цифр, точек, дефисов или подчёркиваний'
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) issues.email = 'Введите корректный email, например name@example.by'
+    if (!roles.some(option => option.code === role)) issues.role = 'Выберите роль'
+    if (changePassword) {
+      const passwordIssue = passwordError(password ?? '')
+      if (passwordIssue) issues.password = passwordIssue
+      if (!form.get('confirmPassword')) issues.confirmPassword = 'Повторите пароль'
+      else if (password !== form.get('confirmPassword')) issues.confirmPassword = 'Пароли не совпадают'
+    }
+    if (Object.keys(issues).length) {
+      setFieldErrors(issues)
+      event.currentTarget.querySelector<HTMLElement>(`[name="${Object.keys(issues)[0]}"]`)?.focus()
       return
     }
 
@@ -81,13 +96,13 @@ export function UserEditor({ account, roles, self, onClose, onSaved }: Props) {
       busy={busy}
       onClose={onClose}
     >
-      <form className="admin-form" onSubmit={event => void submit(event)}>
+      <form className="admin-form" noValidate onSubmit={event => void submit(event)}>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <fieldset className="admin-form-grid" disabled={busy}>
           <label className="admin-field admin-field-wide">
             ФИО
             <input name="fullName" defaultValue={account?.fullName} required minLength={2} maxLength={150}
-              autoComplete="off" aria-invalid={Boolean(fieldErrors.fullName)} autoFocus/>
+              autoComplete="off" title="Буквы, пробелы, дефис и апостроф; без цифр" aria-invalid={Boolean(fieldErrors.fullName)} autoFocus/>
             {fieldErrors.fullName && <small className="field-error">{fieldErrors.fullName}</small>}
           </label>
           <label className="admin-field">
@@ -121,6 +136,7 @@ export function UserEditor({ account, roles, self, onClose, onSaved }: Props) {
               {account ? 'Новый пароль' : 'Пароль'}
               <input name="password" type="password" autoComplete="new-password" required minLength={8}
                 maxLength={72} placeholder="Не менее 8 символов" aria-invalid={Boolean(fieldErrors.password)}/>
+              <small className="form-note">От 8 символов, не более 72 байт UTF-8.</small>
               {fieldErrors.password && <small className="field-error">{fieldErrors.password}</small>}
             </label>
             <label className="admin-field">

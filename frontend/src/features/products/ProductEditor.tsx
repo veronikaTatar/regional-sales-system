@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, ApiError } from '../../api/client'
@@ -23,6 +24,7 @@ export function ProductEditor({ product, categories, onClose, onSaved }: Props) 
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = new FormData(event.currentTarget)
     const currentPrice = String(form.get('currentPrice')).trim().replace(',', '.')
     const category = useNewCategory
@@ -71,7 +73,7 @@ export function ProductEditor({ product, categories, onClose, onSaved }: Props) 
   return (
     <AdminDialog title={product ? 'Редактирование товара' : 'Новый товар'}
       description={product?.sku} busy={busy} onClose={onClose}>
-      <form className="admin-form" onSubmit={event => void save(event)}>
+      <ValidatedForm className="admin-form" onSubmit={event => void save(event)}>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <fieldset className="admin-form-grid" disabled={busy}>
           <label className="admin-field admin-field-wide">
@@ -135,7 +137,7 @@ export function ProductEditor({ product, categories, onClose, onSaved }: Props) 
             {busy ? 'Сохраняем…' : 'Сохранить товар'}
           </button>
         </footer>
-      </form>
+      </ValidatedForm>
     </AdminDialog>
   )
 }

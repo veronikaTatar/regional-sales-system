@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from '../../api/client'
@@ -34,7 +35,7 @@ export function PlanRemovalDialog({ plan, action, onClose, onSaved }: {
 
   return <AdminDialog title={label + '?'} description={plan.regionName + ' · ' + formatPeriod(plan.periodStart, plan.periodEnd)}
     busy={busy} onClose={onClose}>
-    <form className="admin-form" onSubmit={event => void save(event)}>
+    <ValidatedForm className="admin-form" onSubmit={event => void save(event)}>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       <p className="plan-removal-description">{removing ? 'План и его товарные позиции будут удалены.'
         : 'План останется в списке со статусом «Отменён». Для этого региона и периода можно будет создать новый план.'}</p>
@@ -44,6 +45,6 @@ export function PlanRemovalDialog({ plan, action, onClose, onSaved }: {
           {busy ? 'Сохраняем…' : label}
         </button>
       </footer>
-    </form>
+    </ValidatedForm>
   </AdminDialog>
 }

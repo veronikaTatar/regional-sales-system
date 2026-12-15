@@ -1,3 +1,4 @@
+import { ValidatedForm } from '../../components/ValidatedForm'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from '../../api/client'
@@ -22,6 +23,11 @@ export function BelstatImportDialog({ onClose, onImported }: {
     if (busy) return
     const files = new FormData(event.currentTarget)
     setError('')
+    const selected = workbooks.map(item => files.get(item.name)).filter((file): file is File => file instanceof File)
+    if (new Set(selected.map(file => `${file.name}:${file.size}:${file.lastModified}`)).size !== selected.length) {
+      setError('Для зарплаты, товарооборота и населения выберите три разных файла.')
+      return
+    }
     setBusy(true)
     try {
       const result = await api<StatisticsImportResult>('/analytics/statistics/import', { method: 'POST', body: files })
@@ -34,7 +40,7 @@ export function BelstatImportDialog({ onClose, onImported }: {
   }
 
   return <AdminDialog title="Импорт данных Белстата" onClose={onClose} busy={busy}>
-    <form className="admin-form" onSubmit={event => void importFiles(event)}>
+    <ValidatedForm className="admin-form" onSubmit={event => void importFiles(event)}>
       <p className="form-note">Выбери три файла XLSX с годами и семью регионами. Система возьмёт самый свежий полный год из всех трёх таблиц.</p>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       <fieldset className="admin-form-grid" disabled={busy}>
@@ -61,6 +67,6 @@ export function BelstatImportDialog({ onClose, onImported }: {
         <button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>Отмена</button>
         <button type="submit" className="button button-primary" disabled={busy}>{busy ? 'Загружаем…' : 'Загрузить данные'}</button>
       </footer>
-    </form>
+    </ValidatedForm>
   </AdminDialog>
 }
