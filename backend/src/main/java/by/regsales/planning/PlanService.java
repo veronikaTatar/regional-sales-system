@@ -7,6 +7,8 @@ import by.regsales.analytics.AnalyticsDtos.Recommendation;
 import by.regsales.analytics.AnalyticsService;
 import by.regsales.analytics.AnalyticsCache;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import by.regsales.analytics.PurchasingPowerCalculator;
 import by.regsales.catalog.RegionScopeService;
 import by.regsales.common.ApiException;
@@ -80,6 +82,7 @@ public class PlanService {
     private final Validator validator;
     private final InternalDataService internalData;
     private final AnalyticsCache cache;
+    private final ObjectMapper json;
 
     public List<RegionChoice> options(AppPrincipal actor) {
         requireRole(actor, RoleCode.SALES_HEAD);
@@ -374,6 +377,13 @@ public class PlanService {
                     && input.reviewComment() == null) {
                 throw fieldError("reviewComment", "Обоснуйте утверждение плана с выручкой ниже цели");
             }
+            // Снимок сохраняется атомарно с утверждением, до смены статуса.
+            try {
+                plan.setApprovedEconomicsSnapshot(json.writeValueAsString(
+                        calculateEconomics(plan, lines, catalog)));
+            } catch (JsonProcessingException error) {
+                throw new IllegalStateException("Не удалось сохранить экономическую оценку плана", error);
+            }
             plan.setApprovedAt(now);
             plan.setApprovedByUser(head);
             plan.setStatus(PlanStatus.APPROVED);
@@ -463,6 +473,18 @@ public class PlanService {
         var plan = findPlan(id, false);
         requireAccess(plan, user);
         checkVersion(plan, input.version());
+        if (plan.getStatus() == PlanStatus.APPROVED) {
+            if (input.items() != null) requireEditable(plan);
+            if (plan.getApprovedEconomicsSnapshot() == null) {
+                throw new ApiException(HttpStatus.CONFLICT, "PLAN_ECONOMICS_NOT_SAVED",
+                        "Этот план утверждён до введения фиксации экономической оценки. Исторические затраты и валовой результат не сохранены. Плановые цены и выручка зафиксированы.");
+            }
+            try {
+                return json.readValue(plan.getApprovedEconomicsSnapshot(), PlanEconomics.Report.class);
+            } catch (JsonProcessingException error) {
+                throw new IllegalStateException("Не удалось прочитать сохранённую экономическую оценку плана", error);
+            }
+        }
         var saved = items.findByRegionalPlanIdOrderByProductNameAscIdAsc(id);
         var lines = input.items();
         if (lines == null) {
@@ -477,6 +499,11 @@ public class PlanService {
         var stored = saved.stream().collect(Collectors.toMap(item -> item.getProduct().getId(), Function.identity()));
         var errors = itemErrors(lines, stored, catalog);
         if (!errors.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Проверьте позиции плана", errors);
+        return calculateEconomics(plan, lines, catalog);
+    }
+
+    private PlanEconomics.Report calculateEconomics(RegionalPlan plan, List<LineInput> lines, Map<Long, Product> catalog) {
+        var ids = lines.stream().map(LineInput::productId).toList();
         var costs = internalData.applicableCosts(ids, plan.getPeriodStart());
         var history = applicablePrices(ids, plan.getPeriodStart());
         var recommendation = analytics.recommendation(plan);

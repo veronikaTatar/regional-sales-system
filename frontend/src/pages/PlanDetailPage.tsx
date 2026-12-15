@@ -253,7 +253,7 @@ export function PlanDetailPage() {
             </table>
         </div>}
         {!analyst && detail.items.length > 0 && <PlanEconomics key={plan.id + '-' + plan.version} id={plan.id} version={plan.version} date={plan.periodStart}
-          revenue={planCents(plan.plannedRevenue)} target={plan.targetRevenue} budget={detail.budgetLimit}/>}
+          revenue={planCents(plan.plannedRevenue)} target={plan.targetRevenue} budget={detail.budgetLimit} approved={plan.status === 'APPROVED'}/>}
         {(analyst || detail.items.length === 0) && <footer className="plan-items-footer"><PlanRevenueSummary revenue={planCents(plan.plannedRevenue)} target={plan.targetRevenue}/></footer>}
       </>}
     </section>}

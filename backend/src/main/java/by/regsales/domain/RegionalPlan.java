@@ -84,6 +84,9 @@ public class RegionalPlan {
 
     private Instant approvedAt;
 
+    @Column(columnDefinition = "LONGTEXT")
+    private String approvedEconomicsSnapshot;
+
     @Column(columnDefinition = "TEXT")
     private String reviewComment;
 

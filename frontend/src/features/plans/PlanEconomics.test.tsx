@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import { PlanEconomics } from './PlanEconomics'
-vi.mock('../../api/client', () => ({ api: vi.fn() }))
+vi.mock('../../api/client', async original => ({ ...await original<typeof import('../../api/client')>(), api: vi.fn() }))
 const props = { id: 2, version: 1, date: '2026-01-01', revenue: 107900n, target: '1000.00', budget: '750.00' }
 const metrics = { revenue: '1079.00', cost: '700.00', gross: '379.00', margin: 35.13 }
 const report = { positions: [{ sku: 'SP-001', values: metrics }], scenarios: [
@@ -10,6 +10,21 @@ const report = { positions: [{ sku: 'SP-001', values: metrics }], scenarios: [
   { name: 'Рекомендуемые цены', values: { ...metrics, revenue: '1097.60' } },
   { name: 'Проект плана', values: metrics },
 ] }
+it('labels saved approval figures without offering a recalculation of the approved plan', async () => {
+  vi.mocked(api).mockResolvedValue(report)
+  render(<PlanEconomics {...props} approved/>)
+  expect(await screen.findByText('700,00 BYN')).toBeVisible()
+  expect(screen.getByText(/Экономическая оценка зафиксирована при утверждении/)).toBeVisible()
+  fireEvent.click(screen.getByText('Сравнить с рекомендуемыми ценами'))
+  expect(screen.getByRole('rowheader', { name: 'Утверждённый план' })).toBeInTheDocument()
+})
+it('explains missing historical economics without a misleading retry action', async () => {
+  vi.mocked(api).mockRejectedValue(new ApiError(409, 'Историческая оценка не сохранена', 'PLAN_ECONOMICS_NOT_SAVED'))
+  render(<PlanEconomics {...props} approved/>)
+  expect(await screen.findByText('Историческая оценка не сохранена')).toHaveAttribute('role', 'status')
+  expect(screen.queryByText('Повторить расчёт')).not.toBeInTheDocument()
+  expect(screen.queryByText(/зафиксирована при утверждении/)).not.toBeInTheDocument()
+})
 it('automatically evaluates unsaved items in the totals and compares only two variants', async () => {
   vi.mocked(api).mockResolvedValue(report)
   const items = [{ productId: 7, plannedQuantity: '5', plannedUnitPrice: '5.00' }]

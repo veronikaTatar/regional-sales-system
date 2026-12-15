@@ -692,17 +692,43 @@ class PlanWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PLANNING_LIMITS"))
                 .andExpect(jsonPath("$.fieldErrors.budgetLimit", containsString("0.10")));
         assertThat(plans.findById(plan.get("id").asLong()).orElseThrow().getStatus()).isEqualTo(by.regsales.domain.PlanStatus.IN_REVIEW);
+        assertThat(plans.findById(plan.get("id").asLong()).orElseThrow().getApprovedEconomicsSnapshot()).isNull();
         internalData.importCosts(internalWorkbook(true, new Object[][]{{product.getSku(), "10.00", "01.01.2026"}}), admin);
         internalData.importStocks(internalWorkbook(false, new Object[][]{{"01.01.2026", "Основной", product.getSku(), "10", "1"}}), admin);
         write(post(path + "/review"), head, approval).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PLANNING_LIMITS"))
                 .andExpect(jsonPath("$.message", containsString("не хватает 1")));
         internalData.importStocks(internalWorkbook(false, new Object[][]{{"01.01.2026", "Основной", product.getSku(), "12", "2"}}), admin);
-        write(post(path + "/review"), head, approval).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        var evaluated = read(write(post(path + "/economics"), head, Map.of("version", version(ready))).andExpect(status().isOk()));
+        var approved = read(write(post(path + "/review"), head, approval).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED")));
+        assertThat(plans.findById(plan.get("id").asLong()).orElseThrow().getApprovedEconomicsSnapshot()).isNotBlank();
         mvc.perform(get(path).with(head)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.planningCheck", containsString("Лимит затрат соблюдён")))
                 .andExpect(jsonPath("$.planningCheck", containsString("Товаров достаточно по срезу на 01.01.2026.")))
                 .andExpect(jsonPath("$.planningCheck", containsString("100.00 BYN")));
+
+        // Каталог, прайс и себестоимость меняются после утверждения.
+        product.setCurrentPrice(new BigDecimal("42.00")); products.saveAndFlush(product);
+        var history = new ProductPrice(); history.setProduct(product);
+        history.setValidFrom(LocalDate.of(2026, 1, 1)); history.setValidTo(LocalDate.of(2026, 3, 31));
+        history.setUnitPrice(new BigDecimal("30.00")); prices.saveAndFlush(history);
+        internalData.importCosts(internalWorkbook(true, new Object[][]{{product.getSku(), "2.50", "01.01.2026"}}), admin);
+        for (var viewer : List.of(head, manager)) {
+            var frozen = read(write(post(path + "/economics"), viewer, Map.of("version", version(approved))).andExpect(status().isOk()));
+            assertThat(frozen).isEqualTo(evaluated);
+        }
+        write(post(path + "/economics"), manager, Map.of("version", version(approved), "items", List.of(line)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PLAN_STAGE"));
+
+        // Фактическое выполнение продолжает обновляться, плановая сумма прежняя.
+        shipment(responsible, region, product, "2026-02-01", "2", "12.00");
+        mvc.perform(get(path).with(head)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan.plannedRevenue").value("100.00"))
+                .andExpect(jsonPath("$.actual.revenue").value("24.00"));
+        var legacy = plans.findById(plan.get("id").asLong()).orElseThrow();
+        legacy.setApprovedEconomicsSnapshot(null); legacy = plans.saveAndFlush(legacy);
+        write(post(path + "/economics"), head, Map.of("version", legacy.getVersion()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PLAN_ECONOMICS_NOT_SAVED"));
     }
 
     @Test void managerCanInspectLatestStockByWarehouseWhileOtherRolesCannot() throws Exception {
