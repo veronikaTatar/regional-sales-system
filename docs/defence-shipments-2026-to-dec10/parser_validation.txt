@@ -1,0 +1,9 @@
+Проверка штатным ShipmentWorkbook.read (Java 21, классы текущего приложения).
+additional_only/shipments_brest_2026_to_12_10_additional.xlsx: parsed 52 rows
+additional_only/shipments_gomel_2026_to_12_10_additional.xlsx: parsed 60 rows
+additional_only/shipments_minsk_city_2026_to_12_10_additional.xlsx: parsed 74 rows
+full_2026/shipments_brest_2026_to_12_10_full.xlsx: parsed 175 rows
+full_2026/shipments_gomel_2026_to_12_10_full.xlsx: parsed 192 rows
+full_2026/shipments_minsk_city_2026_to_12_10_full.xlsx: parsed 280 rows
+
+Проверялось чтение файлов и ограничения формата; импорт в пользовательскую БД не выполнялся.

@@ -1,0 +1,98 @@
+{
+  "cutoff": "2026-12-10",
+  "seed": 20261210,
+  "regions": {
+    "BY-HM": {
+      "original_rows": 206,
+      "additional_rows": 74,
+      "full_rows": 280,
+      "full_revenue": "179153.12",
+      "additional_revenue": "35377.57"
+    },
+    "BY-HO": {
+      "original_rows": 132,
+      "additional_rows": 60,
+      "full_rows": 192,
+      "full_revenue": "81198.61",
+      "additional_revenue": "19081.03"
+    },
+    "BY-BR": {
+      "original_rows": 123,
+      "additional_rows": 52,
+      "full_rows": 175,
+      "full_revenue": "87799.58",
+      "additional_revenue": "17642.90"
+    }
+  },
+  "sources": {
+    "shipments_2026-Q2.xlsx": "28bb9178d4064ca66ed85c175efcc1bd65311ea53cb107267999200435bdd6dc",
+    "shipments_2026-Q3.xlsx": "d71e487d7e3fac06ba62a70ee89271c5083bd3b9ea529604bea08b9be35932ea",
+    "shipments_2026-Q4.xlsx": "b115e946e7b8d46339096fba4bb2dbbb4ca0ccff4e11082810159ddf7a8f2c6e",
+    "product_costs.xlsx": "58e2103ad39e16f628d69c825d6290221de5deb8af4344eeca39212dc69ee18c",
+    "05_raschet_cen.xlsx": "cb3508c085ffce2f5ff3068902b0c04bd5e745094e39fb98e6eba97b801e40f7",
+    "regional_statistics_2026.xlsx": "c090dd120957b81de95e5c6cef22906ec96069290359b025b0324c8ee8466ffc"
+  },
+  "model_controls": [
+    {
+      "region": "BY-HM",
+      "month": 1,
+      "model_target": "14104.87",
+      "generated_revenue": "10502.51"
+    },
+    {
+      "region": "BY-HM",
+      "month": 2,
+      "model_target": "15178.42",
+      "generated_revenue": "10853.43"
+    },
+    {
+      "region": "BY-HM",
+      "month": 3,
+      "model_target": "18721.01",
+      "generated_revenue": "12584.05"
+    },
+    {
+      "region": "BY-HO",
+      "month": 1,
+      "model_target": "5842.57",
+      "generated_revenue": "5582.80"
+    },
+    {
+      "region": "BY-HO",
+      "month": 2,
+      "model_target": "6293.08",
+      "generated_revenue": "5854.15"
+    },
+    {
+      "region": "BY-HO",
+      "month": 3,
+      "model_target": "7609.92",
+      "generated_revenue": "7170.52"
+    },
+    {
+      "region": "BY-BR",
+      "month": 1,
+      "model_target": "5853.98",
+      "generated_revenue": "4993.36"
+    },
+    {
+      "region": "BY-BR",
+      "month": 2,
+      "model_target": "6331.68",
+      "generated_revenue": "5566.40"
+    },
+    {
+      "region": "BY-BR",
+      "month": 3,
+      "model_target": "7976.57",
+      "generated_revenue": "7083.14"
+    }
+  ],
+  "checks": {
+    "workbooks_read_by_java_importer": 6,
+    "full_unique_rows": 647,
+    "new_rows": 186,
+    "source_rows_preserved": 461,
+    "all_amounts_and_dates_checked": true
+  }
+}
