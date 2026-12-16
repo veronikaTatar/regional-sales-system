@@ -11,7 +11,7 @@ const report: PublishedCalculation = {
       { indicators: {regionId:2,regionCode:'BY-HM',regionName:'Минск',averageSalary:3000,incomePerCapita:null,retailPerCapita:7000,population:2000000}, index:0.9, sharePercent:97.33 }] }
 }
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
-it('shows saved indices instead of shares and downloads the matching PDF with no client report values', async () => {
+it('shows saved regional shares and indices and downloads the matching PDF with no client report values', async () => {
   const blob = new Blob(['%PDF-test'], {type:'application/pdf'})
   vi.mocked(apiBlob).mockResolvedValue(blob)
   const create = vi.fn(() => 'blob:report')
@@ -22,8 +22,11 @@ it('shows saved indices instead of shares and downloads the matching PDF with no
   })
   render(<PurchasingPowerReport report={report}/>)
   expect(screen.getAllByRole('table')[0]).toHaveTextContent('0,9')
-  expect(screen.queryByText('97,33 %')).not.toBeInTheDocument()
-  expect(screen.queryByRole('img')).toBeNull()
+  expect(screen.getByText('97,33 %')).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: /Рекомендуемые доли регионов:/ })).toHaveAccessibleName(/Витебская область 2,67 %/)
+  expect(screen.getByLabelText('Доли регионов').firstElementChild).toHaveTextContent('Минск')
+  expect(screen.getAllByText('2,67 %')).toHaveLength(2)
+  expect(screen.getByText(/не являются фактическими долями продаж/)).toBeInTheDocument()
   expect(screen.getAllByText(/Период статистики:/)[0]).toHaveTextContent('01.01.2025')
   fireEvent.click(screen.getByRole('button',{name:'Скачать PDF'}))
   await waitFor(() => expect(click).toHaveBeenCalledOnce())

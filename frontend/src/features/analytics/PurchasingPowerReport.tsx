@@ -3,6 +3,7 @@ import { Download } from 'lucide-react'
 import { apiBlob } from '../../api/client'
 import { formatPeriod } from '../plans/planFormat'
 import { AnalysisRanking } from './AnalysisResults'
+import { RegionalDistribution } from './RegionalDistribution'
 import type { PublishedCalculation } from './types'
 
 export function PurchasingPowerReport({ report }: { report: PublishedCalculation }) {
@@ -33,6 +34,7 @@ export function PurchasingPowerReport({ report }: { report: PublishedCalculation
     {error && <div className="alert alert-error" role="alert">{error}</div>}
     <p className="analysis-author">Период плана: {formatPeriod(publication.periodStart, publication.periodEnd)}<br/>
       Период статистики: {formatPeriod(calculation.periodStart, calculation.periodEnd)} · Источник: {calculation.source === 'BELSTAT' ? 'Белстат' : 'Архивный набор без подтверждённого источника'}</p>
+    <RegionalDistribution calculation={calculation} selectedRegionId={calculation.ranking.find(row => row.indicators.regionName === publication.regionName)?.indicators.regionId}/>
     <AnalysisRanking calculation={calculation} selectedRegionId={calculation.ranking.find(row => row.indicators.regionName === publication.regionName)?.indicators.regionId}/>
     <p className="analysis-method-note">Индекс отражает сравнительную оценку регионов по выбранной методике. Методика: {methodVersion}.</p>
   </section>
